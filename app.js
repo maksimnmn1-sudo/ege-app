@@ -65,7 +65,21 @@ const dom = {
   profileName: document.getElementById('profile-name'),
   profTotal: document.getElementById('prof-total'),
   profWinrate: document.getElementById('prof-winrate'),
-  btnResetProgress: document.getElementById('btn-reset-progress')
+  btnResetProgress: document.getElementById('btn-reset-progress'),
+
+  // Новые элементы (скролл ошибки, лимит, пароль в профиле)
+  explanationScrollArea: document.getElementById('explanation-scroll-area'),
+  explanationAnswerBox: document.getElementById('explanation-answer-box'),
+  explanationAnswerText: document.getElementById('explanation-answer-text'),
+  limitScreen: document.getElementById('limit-screen'),
+  btnGoProfile: document.getElementById('btn-go-profile'),
+  profDailyStatus: document.getElementById('prof-daily-status'),
+  promoForm: document.getElementById('promo-form'),
+  promoInput: document.getElementById('promo-input'),
+  btnActivatePromo: document.getElementById('btn-activate-promo'),
+  promoMessage: document.getElementById('promo-message'),
+  promoActiveBadge: document.getElementById('promo-active-badge')
+};
 };
 
 // --- 3. БРОНЕБОЙНАЯ ЗАЩИТА ПАМЯТИ ---
@@ -123,6 +137,51 @@ let state = {
 function saveStatsToStorage() {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(state.storage));
   updateMistakesBadge();
+}
+
+// --- СИСТЕМА ДНЕВНОГО ЛИМИТА (5 карточек/день) ---
+const DAILY_LIMIT = 5;
+const UNLOCK_PASSWORD = '123456';
+
+function getTodayKey() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function checkAndResetDailyLimit() {
+  const today = getTodayKey();
+  if (typeof state.storage.dailyCount !== 'number') state.storage.dailyCount = 0;
+  if (typeof state.storage.isUnlimited !== 'boolean') state.storage.isUnlimited = false;
+  if (state.storage.lastActiveDate !== today) {
+    state.storage.lastActiveDate = today;
+    state.storage.dailyCount = 0;
+    saveStatsToStorage();
+  }
+}
+
+function isDailyLimitReached() {
+  checkAndResetDailyLimit();
+  return !state.storage.isUnlimited && state.storage.dailyCount >= DAILY_LIMIT;
+}
+
+function incrementDailyCount() {
+  checkAndResetDailyLimit();
+  if (!state.storage.isUnlimited) {
+    state.storage.dailyCount++;
+    saveStatsToStorage();
+  }
+}
+
+function showLimitScreen() {
+  resetBadges();
+  dom.limitScreen?.classList.remove('hidden');
+}
+
+function hideLimitScreen() {
+  dom.limitScreen?.classList.add('hidden');
 }
 
 function shuffleArray(array) {
@@ -241,6 +300,12 @@ function loadNextBatch() {
 function renderCurrentCard() {
   if (!dom.card || state.cards.length === 0) return;
 
+  if (isDailyLimitReached()) {
+  showLimitScreen();
+  return;
+}
+hideLimitScreen();
+
   if (state.currentIndex >= state.cards.length) {
     loadNextBatch();
     return;
@@ -264,7 +329,13 @@ function renderCurrentCard() {
   const contentText = cardData.content || cardData.question || '';
   const formattedWord = contentText.replace('..', '<span class="missing-dots">..</span>');
   dom.cardWord.innerHTML = formattedWord;
-  dom.cardWord.classList.toggle('long-text', contentText.length > 22);
+
+  dom.cardWord.classList.remove('medium-text', 'long-text');
+   if (contentText.length > 55) {
+     dom.cardWord.classList.add('long-text');
+   } else if (contentText.length > 20) {
+      dom.cardWord.classList.add('medium-text');
+   }
 
   const leftLabel = cardData.type === 'binary' ? 'Неверно' : (cardData.options?.left ?? cardData.options?.[0] ?? 'А');
   const rightLabel = cardData.type === 'binary' ? 'Верно' : (cardData.options?.right ?? cardData.options?.[1] ?? 'Б');
@@ -297,10 +368,10 @@ function updateHeaderStats() {
 }
 
 function resetBadges() {
-  dom.badgeLeft.style.transform = 'translateY(-50%) scale(0.9)';
-  dom.badgeRight.style.transform = 'translateY(-50%) scale(0.9)';
-  dom.badgeLeft.classList.remove('active');
-  dom.badgeRight.classList.remove('active');
+  dom.badgeLeft.style.transform = 'translateY(-50%) scale(0.8)';
+  dom.badgeRight.style.transform = 'translateY(-50%) scale(0.8)';
+  dom.badgeLeft.classList.remove('active', 'visible');
+  dom.badgeRight.classList.remove('active', 'visible');
 }
 
 // --- 5. ОБРАБОТКА ЖЕСТОВ ---
@@ -326,14 +397,16 @@ function onPointerMove(e) {
   dom.card.style.transform = `translate3d(${deltaX}px, ${deltaY}px, 0) rotate(${rotate}deg)`;
 
   const progress = Math.min(Math.abs(deltaX) / SWIPE_THRESHOLD, 1.3);
-  if (deltaX < -10) {
-    dom.badgeLeft.style.transform = `translateY(-50%) scale(${0.9 + progress * 0.35})`;
+  if (deltaX < -15) {
+    dom.badgeLeft.classList.add('visible');
+    dom.badgeLeft.style.transform = `translateY(-50%) scale(${0.88 + progress * 0.22})`;
     dom.badgeLeft.classList.toggle('active', Math.abs(deltaX) >= SWIPE_THRESHOLD);
-    dom.badgeRight.classList.remove('active');
-  } else if (deltaX > 10) {
-    dom.badgeRight.style.transform = `translateY(-50%) scale(${0.9 + progress * 0.35})`;
+    dom.badgeRight.classList.remove('visible', 'active');
+  } else if (deltaX > 15) {
+    dom.badgeRight.classList.add('visible');
+    dom.badgeRight.style.transform = `translateY(-50%) scale(${0.88 + progress * 0.22})`;
     dom.badgeRight.classList.toggle('active', Math.abs(deltaX) >= SWIPE_THRESHOLD);
-    dom.badgeLeft.classList.remove('active');
+    dom.badgeLeft.classList.remove('visible', 'active');
   } else {
     resetBadges();
   }
@@ -375,6 +448,12 @@ function processChoice(direction) {
 
     const cardData = state.cards[state.currentIndex];
     if (!cardData) return;
+
+    if (isDailyLimitReached()) {
+        showLimitScreen();
+        return;
+    }
+    incrementDailyCount();
 
     state.storage.totalSwipes++;
     const isCorrect = direction === cardData.correctAnswer;
@@ -437,6 +516,13 @@ function handleDontKnow() {
   if (!state.hasActiveSubject || state.cards.length === 0) return;
   if (state.isAnimating || state.isExplanationMode) return;
   state.skippedCount++;
+
+  if (isDailyLimitReached()) {
+    showLimitScreen();
+    return;
+  }
+  incrementDailyCount();
+
   haptic.impact('medium');
 
   dom.card.style.transition = 'transform 0.25s ease';
@@ -451,6 +537,9 @@ function showExplanationOverlay(mode) {
   const cardData = state.cards[state.currentIndex];
   if (!cardData) return;
 
+  // Скрываем боковые плашки, чтобы не мешали читать разбор
+  resetBadges();
+
   dom.cardFront.classList.add('hidden');
   dom.cardExplanation.classList.remove('hidden');
   dom.footerControls.style.visibility = 'hidden';
@@ -463,9 +552,51 @@ function showExplanationOverlay(mode) {
     dom.explanationStatus.className = 'status-pill info';
   }
 
-  const textToShow = cardData.fullWord || cardData.content || cardData.question || '';
-  const highlightedWord = textToShow.replace(/([А-ЯЁ])/g, '<span class="highlight-letter">$1</span>');
-  dom.explanationWord.innerHTML = highlightedWord;
+  if (dom.explanationScrollArea) {
+    dom.explanationScrollArea.scrollTop = 0;
+  }
+
+  // Определяем текст правильного ответа для блока "Правильный ответ"
+  const correctAnswerText =
+    cardData.type === 'binary'
+      ? (cardData.correctAnswer === 'right' ? 'Верно' : 'Неверно')
+      : String(
+          cardData.correctAnswer === 'left'
+            ? (cardData.options?.left ?? '')
+            : (cardData.options?.right ?? '')
+        );
+
+  // Проверяем, короткое ли это русское слово (без склейки " — Ответ:")
+  const rawFullWord = cardData.fullWord || '';
+  const isCleanShortWord = rawFullWord.length > 0 && rawFullWord.length <= 24 && !rawFullWord.includes(' — Ответ:');
+  // Заглавная буква строго ВНУТРИ слова после строчной (например: воСхождение, звонИт)
+  const hasInternalCapital = isCleanShortWord && /[а-яё][А-ЯЁ]/.test(rawFullWord);
+
+  if (hasInternalCapital) {
+    dom.explanationWord.classList.remove('long-text');
+    dom.explanationWord.innerHTML = rawFullWord.replace(
+      /([а-яё])([А-ЯЁ]+)/g,
+      '$1<span class="highlight-letter">$2</span>'
+    );
+    dom.explanationAnswerBox?.classList.add('hidden');
+  } else if (isCleanShortWord) {
+    dom.explanationWord.classList.remove('long-text');
+    dom.explanationWord.textContent = rawFullWord;
+    dom.explanationAnswerBox?.classList.add('hidden');
+  } else {
+    // Длинные вопросы (математика, обществознание, утверждения): без зеленого подчеркивания
+    const questionText = cardData.content || cardData.question || '';
+    dom.explanationWord.classList.toggle('long-text', questionText.length > 20);
+    dom.explanationWord.textContent = questionText;
+
+    if (correctAnswerText && dom.explanationAnswerBox && dom.explanationAnswerText) {
+      dom.explanationAnswerText.textContent = correctAnswerText;
+      dom.explanationAnswerBox.classList.remove('hidden');
+    } else {
+      dom.explanationAnswerBox?.classList.add('hidden');
+    }
+  }
+
   dom.explanationRule.textContent = cardData.explanation || '';
 }
 
@@ -492,7 +623,7 @@ window.addEventListener('pointerup', onPointerUp);
 window.addEventListener('pointercancel', onPointerUp);
 
 dom.btnNext?.addEventListener('click', goToNextCard);
-dom.cardExplanation?.addEventListener('click', goToNextCard);
+//dom.cardExplanation?.addEventListener('click', goToNextCard);
 
 dom.btnSwipeLeft?.addEventListener('click', () => processChoice('left'));
 dom.btnSwipeRight?.addEventListener('click', () => processChoice('right'));
@@ -520,6 +651,11 @@ function switchTab(tabName) {
     dom.startScreen.classList.add('hidden');
   } else if (!state.hasActiveSubject) {
     dom.startScreen.classList.remove('hidden');
+  } else if (isDailyLimitReached()) {
+    showLimitScreen();
+  } else {
+    hideLimitScreen();
+    renderCurrentCard();
   }
 
   dom.tabSwipes.classList.toggle('hidden', tabName !== 'swipes');
@@ -587,20 +723,72 @@ function renderMistakesScreen() {
 
 // --- 10. ЭКРАН «ПРОФИЛЬ» ---
 function renderProfileScreen() {
+  checkAndResetDailyLimit();
+
   const tgUser = tg?.initDataUnsafe?.user;
   if (tgUser?.first_name) {
     dom.profileName.textContent = tgUser.first_name;
   }
 
-  const { totalSwipes, correctAnswers } = state.storage;
+  const { totalSwipes, correctAnswers, dailyCount, isUnlimited } = state.storage;
   const winrate = totalSwipes > 0 ? Math.round((correctAnswers / totalSwipes) * 100) : 0;
   dom.profTotal.textContent = totalSwipes;
   dom.profWinrate.textContent = `${winrate}%`;
+
+  if (isUnlimited) {
+    if (dom.profDailyStatus) dom.profDailyStatus.textContent = '✨ Безлимит активен';
+    dom.promoActiveBadge?.classList.remove('hidden');
+    dom.promoForm?.classList.add('hidden');
+  } else {
+    const used = Math.min(dailyCount || 0, DAILY_LIMIT);
+    if (dom.profDailyStatus) dom.profDailyStatus.textContent = `Сегодня пройдено: ${used} / ${DAILY_LIMIT} карточек`;
+    dom.promoActiveBadge?.classList.add('hidden');
+    dom.promoForm?.classList.remove('hidden');
+  }
 }
 
+function handleActivatePromo() {
+  const entered = (dom.promoInput?.value || '').trim();
+
+  if (entered === UNLOCK_PASSWORD) {
+    state.storage.isUnlimited = true;
+    saveStatsToStorage();
+    if (dom.promoInput) dom.promoInput.value = '';
+    haptic.notify('success');
+
+    if (dom.promoMessage) {
+      dom.promoMessage.textContent = 'Готово! Безлимитный режим успешно активирован.';
+      dom.promoMessage.className = 'promo-message success';
+    }
+
+    hideLimitScreen();
+    renderProfileScreen();
+    tg?.showAlert?.('Безлимитный режим активирован! Карточки доступны без ограничений.');
+  } else {
+    haptic.notify('error');
+    if (dom.promoMessage) {
+      dom.promoMessage.textContent = 'Неверный пароль. Попробуй ещё раз.';
+      dom.promoMessage.className = 'promo-message error';
+    }
+  }
+}
+
+dom.btnActivatePromo?.addEventListener('click', handleActivatePromo);
+dom.promoInput?.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') handleActivatePromo();
+});
+dom.btnGoProfile?.addEventListener('click', () => switchTab('profile'));
+
+// Сброс статистики (сохраняем безлимит и дневной счётчик)
 dom.btnResetProgress?.addEventListener('click', () => {
   haptic.notify('warning');
-  state.storage = { totalSwipes: 0, correctAnswers: 0, wrongAnswers: 0, mistakesArray: [] };
+  state.storage = {
+    ...state.storage,
+    totalSwipes: 0,
+    correctAnswers: 0,
+    wrongAnswers: 0,
+    mistakesArray: []
+  };
   saveStatsToStorage();
   renderProfileScreen();
 });
@@ -609,4 +797,5 @@ dom.tabButtons.forEach(btn => {
   btn.addEventListener('click', () => switchTab(btn.dataset.tab));
 });
 
+checkAndResetDailyLimit();
 updateMistakesBadge();

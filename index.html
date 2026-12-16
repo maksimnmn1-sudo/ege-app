@@ -2,12 +2,14 @@
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>ЕГЭ Тиндер — Свайп-тренажёр</title>
     <!-- Подключение официального SDK Telegram WebApp -->
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
     <link rel="stylesheet" href="style.css?v=3">
 </head>
+<link rel="stylesheet" href="style.css?v=12">
+<script type="module" src="app.js?v=12"></script>
 <body>
 
     <!-- 1. Стартовый экран выбора предмета -->
@@ -62,18 +64,40 @@
                         </div>
 
                         <!-- Оверлей разбора (показывается при ошибке или нажатии "Не знаю") -->
-                        <div class="card-explanation hidden" id="card-explanation">
-                            <div class="status-pill" id="explanation-status">Ошибка</div>
+                        <!-- Оверлей разбора (показывается при ошибке или нажатии "Не знаю") -->
+                    <div class="card-explanation hidden" id="card-explanation">
+                        <div class="status-pill" id="explanation-status">Ошибка</div>
+
+                        <div class="explanation-scroll-area" id="explanation-scroll-area">
                             <h2 class="full-word" id="explanation-word">загОрать</h2>
+                            <div class="correct-answer-box hidden" id="explanation-answer-box">
+                                <span class="answer-label">Правильный ответ:</span>
+                                <b class="answer-value" id="explanation-answer-text"></b>
+                            </div>
                             <div class="rule-box">
                                 <p id="explanation-rule">Текст правила...</p>
                             </div>
-                            <button class="btn-primary" id="btn-next" type="button">Понятно →</button>
                         </div>
+
+                        <button class="btn-primary btn-next-pinned" id="btn-next" type="button">Понятно →</button>
+                    </div>
 
                     </div>
                 </div>
             </main>
+
+            <!-- Заглушка дневного лимита (показывается после 5 карточек в день) -->
+            <section class="limit-screen hidden" id="limit-screen">
+                <div class="limit-card">
+                    <div class="limit-icon">⏳</div>
+                    <h2>Дневной лимит исчерпан</h2>
+                    <p class="limit-subtitle">
+                        Ты уже прошёл <b>5 карточек</b> на сегодня.<br>
+                        Новые задания откроются завтра — возвращайся за новой порцией практики!
+                    </p>
+                    <button class="btn-primary" id="btn-go-profile" type="button">Снять лимит в Профиле →</button>
+                </div>
+            </section>
 
             <!-- Экран завершения тренировки -->
             <section class="finish-screen hidden" id="finish-screen">
@@ -124,7 +148,7 @@
             <div class="profile-card">
                 <div class="profile-avatar">🎓</div>
                 <h2 id="profile-name" class="profile-name">Ученик ЕГЭ</h2>
-                <p class="profile-status">Готовлюсь на 90+ баллов</p>
+                <p class="profile-status" id="prof-daily-status">Сегодня пройдено: 0 / 5 карточек</p>
 
                 <div class="profile-stats-grid">
                     <div class="profile-stat-box">
@@ -135,6 +159,32 @@
                         <span class="stat-value" id="prof-winrate">0%</span>
                         <span class="stat-label">Винрейт (Точность)</span>
                     </div>
+                </div>
+
+                <!-- Блок снятия дневного лимита по паролю -->
+                <div class="promo-box" id="promo-box">
+                    <h3 class="promo-title">Доступ без ограничений</h3>
+
+                    <div class="promo-active-badge hidden" id="promo-active-badge">
+                        ✨ Безлимит активен — карточки доступны без ограничений
+                    </div>
+
+                    <div class="promo-form" id="promo-form">
+                        <p class="promo-desc">Введи пароль, чтобы навсегда отключить лимит 5 карточек в день:</p>
+                        <div class="promo-input-row">
+                            <input
+                                type="text"
+                                id="promo-input"
+                                class="promo-input"
+                                placeholder="Введи пароль"
+                                inputmode="numeric"
+                                autocomplete="off"
+                            >
+                            <button id="btn-activate-promo" class="btn-promo" type="button">Активировать</button>
+                        </div>
+                    </div>
+
+                    <p class="promo-message hidden" id="promo-message"></p>
                 </div>
 
                 <button id="btn-reset-progress" class="btn-danger" type="button">

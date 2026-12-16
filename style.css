@@ -729,3 +729,345 @@ body, html {
 .subject-btn:active {
   transform: scale(0.97);
 }
+
+/* === ТОЧЕЧНЫЕ ИСПРАВЛЕНИЯ: ВЕРСТКА, ОШИБКА, ЛИМИТЫ === */
+
+/* 1. Адаптация высоты под 100dvh и нижнюю панель с учетом safe-area */
+.app-container {
+  height: 100vh;
+  height: 100dvh;
+  padding: 12px 16px calc(64px + env(safe-area-inset-bottom, 0px) + 12px);
+  overflow: hidden;
+}
+
+.tab-view {
+  position: relative;
+  min-height: 0;
+}
+
+#tab-swipes {
+  gap: 10px;
+}
+
+.header {
+  flex-shrink: 0;
+  gap: 8px;
+}
+
+.play-area {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 4px 0;
+}
+
+.card-stack {
+  height: 100%;
+  max-height: 450px;
+  min-height: 220px;
+  max-width: 360px;
+}
+
+.card {
+  padding: 20px 18px;
+  overflow: hidden; /* Контент никогда не вылезает за красную/белую рамку */
+}
+
+.card-front {
+  min-height: 0;
+  gap: 10px;
+}
+
+/* 2. Скрываем боковые плашки в покое и на экране ошибки; показываем только при свайпе */
+.choice-badge {
+  opacity: 0;
+  visibility: hidden;
+  width: auto;
+  min-width: 52px;
+  max-width: 150px;
+  height: auto;
+  min-height: 44px;
+  padding: 8px 14px;
+  border-radius: 99px;
+  font-size: 18px;
+  z-index: 30;
+  transition: opacity 0.15s ease, transform 0.15s ease, background-color 0.15s ease;
+  word-break: break-word;
+  line-height: 1.15;
+  text-align: center;
+}
+
+.choice-badge.visible {
+  opacity: 1;
+  visibility: visible;
+}
+
+.choice-badge.binary-mode,
+.choice-badge.long-option {
+  font-size: 13px;
+  border-radius: 14px;
+  padding: 8px 12px;
+}
+
+.choice-left { left: 4px; }
+.choice-right { right: 4px; }
+
+/* 3. Динамический размер шрифта вопроса на лицевой стороне */
+.word-title {
+  font-size: 32px;
+  line-height: 1.25;
+  max-height: 100%;
+  overflow-y: auto;
+}
+
+.word-title.medium-text {
+  font-size: 21px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.word-title.long-text {
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.45;
+  text-align: left;
+}
+
+/* 4. Экран ошибки: единый скролл решения и закрепленная кнопка «Понятно →» */
+.card-explanation {
+  min-height: 0;
+  justify-content: flex-start;
+  gap: 10px;
+  touch-action: pan-y;
+}
+
+.status-pill {
+  flex-shrink: 0;
+}
+
+.explanation-scroll-area {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 2px 4px 6px;
+}
+
+.full-word {
+  width: 100%;
+  font-size: 28px;
+  line-height: 1.25;
+  margin: 0;
+  text-align: center;
+  word-break: break-word;
+}
+
+.full-word.long-text {
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.4;
+  text-align: left;
+}
+
+.correct-answer-box {
+  width: 100%;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background-color: rgba(16, 185, 129, 0.14);
+  border: 1px solid rgba(16, 185, 129, 0.35);
+  text-align: left;
+  font-size: 15px;
+  line-height: 1.35;
+}
+
+.correct-answer-box .answer-label {
+  color: var(--hint-color);
+  font-size: 13px;
+  margin-right: 6px;
+}
+
+.correct-answer-box .answer-value {
+  color: var(--color-success);
+  font-weight: 800;
+}
+
+.rule-box {
+  max-height: none; /* Убираем сжатие в узкую полоску */
+  overflow-y: visible;
+  padding: 12px 14px;
+  font-size: 14px;
+  line-height: 1.5;
+  background-color: rgba(128, 128, 128, 0.12);
+}
+
+.btn-next-pinned {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+/* 5. Нижние кнопки действий и TabBar */
+.footer-controls {
+  flex-shrink: 0;
+  gap: 8px;
+  z-index: 15;
+}
+
+.control-btn {
+  min-width: 0;
+  min-height: 46px;
+  padding: 10px 8px;
+  font-size: 14px;
+  line-height: 1.2;
+  word-break: break-word;
+}
+
+.btn-idk {
+  flex: 0.85;
+  white-space: nowrap;
+}
+
+.tab-bar {
+  height: calc(64px + env(safe-area-inset-bottom, 0px));
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  z-index: 1100;
+}
+
+.start-screen {
+  bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+}
+
+/* 6. Заглушка дневного лимита */
+.limit-screen {
+  position: absolute;
+  inset: 0;
+  background-color: var(--bg-color);
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+}
+
+.limit-card {
+  background-color: var(--secondary-bg);
+  width: 100%;
+  max-width: 360px;
+  padding: 28px 22px;
+  border-radius: var(--card-radius);
+  text-align: center;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.25);
+  border: 1px solid rgba(128, 128, 128, 0.15);
+}
+
+.limit-icon {
+  font-size: 46px;
+  margin-bottom: 12px;
+}
+
+.limit-card h2 {
+  font-size: 21px;
+  font-weight: 800;
+  margin-bottom: 10px;
+}
+
+.limit-subtitle {
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--hint-color);
+  margin-bottom: 22px;
+}
+
+/* 7. Профиль: прокрутка на маленьких экранах и блок пароля */
+#tab-profile {
+  overflow-y: auto;
+  justify-content: flex-start;
+  padding: 4px 0 12px;
+}
+
+.promo-box {
+  background-color: rgba(128, 128, 128, 0.1);
+  border: 1px solid rgba(128, 128, 128, 0.18);
+  border-radius: 16px;
+  padding: 14px;
+  margin-bottom: 18px;
+  text-align: left;
+}
+
+.promo-title {
+  font-size: 15px;
+  font-weight: 700;
+  margin-bottom: 6px;
+}
+
+.promo-desc {
+  font-size: 12px;
+  color: var(--hint-color);
+  line-height: 1.4;
+  margin-bottom: 10px;
+}
+
+.promo-input-row {
+  display: flex;
+  gap: 8px;
+}
+
+.promo-input {
+  flex: 1;
+  min-width: 0;
+  padding: 11px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(128, 128, 128, 0.3);
+  background-color: var(--bg-color);
+  color: var(--text-color);
+  font-size: 14px;
+  outline: none;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.promo-input:focus {
+  border-color: var(--accent-color);
+}
+
+.btn-promo {
+  flex-shrink: 0;
+  padding: 11px 14px;
+  border: none;
+  border-radius: 12px;
+  background-color: var(--accent-color);
+  color: var(--accent-text);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.btn-promo:active {
+  transform: scale(0.96);
+}
+
+.promo-active-badge {
+  background-color: rgba(16, 185, 129, 0.15);
+  border: 1px solid rgba(16, 185, 129, 0.4);
+  color: var(--color-success);
+  padding: 10px 12px;
+  border-radius: 12px;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.4;
+  text-align: center;
+}
+
+.promo-message {
+  margin-top: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.promo-message.success { color: var(--color-success); }
+.promo-message.error { color: var(--color-error); }
