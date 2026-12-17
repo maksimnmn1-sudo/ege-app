@@ -1,4 +1,5 @@
 import { SUBJECTS, getSubjectMeta, loadSubjectDatabase } from './data.js';
+import { mountMascots, setMascot } from './mascot.js';
 
 // --- 1. ИНИЦИАЛИЗАЦИЯ TELEGRAM WEB APP ---
 const tg = window.Telegram?.WebApp;
@@ -31,6 +32,8 @@ const dom = {
   comboToast: document.getElementById('combo-toast'),
 
   card: document.getElementById('active-card'),
+  mascotReact: document.getElementById('mascot-react'),
+  mascotExplain: document.getElementById('mascot-explain'),
   cardFront: document.getElementById('card-front'),
   cardExplanation: document.getElementById('card-explanation'),
 
@@ -446,6 +449,7 @@ async function startSession(subjectKey) {
   shuffleArray(state.currentSubjectData);
   state.seenCardIds.clear();
   state.hasActiveSubject = true;
+  state.sessionMode = 'subject';
   state.isAnimating = false;
   state.isExplanationMode = false;
   state.isDragging = false;
@@ -677,6 +681,9 @@ function processChoice(direction) {
 function handleCorrectAnswer(direction) {
   state.isAnimating = true;
   state.correctCount++;
+  state.combo++;
+  updateComboUI(true);
+  reactMascot('happy');
   updateHeaderStats();
   haptic.notify('success');
 
@@ -697,6 +704,8 @@ function handleCorrectAnswer(direction) {
 function handleWrongAnswer() {
   state.isAnimating = true;
   state.wrongCount++;
+  state.combo = 0;
+  updateComboUI();
   updateHeaderStats();
   haptic.notify('error');
 
@@ -744,9 +753,11 @@ function showExplanationOverlay(mode) {
   dom.footerControls.style.visibility = 'hidden';
 
   if (mode === 'wrong') {
+    setMascot(dom.mascotExplain, 'sad', { legs: false });
     dom.explanationStatus.textContent = 'Ошибка';
     dom.explanationStatus.className = 'status-pill wrong';
   } else {
+    setMascot(dom.mascotExplain, 'think', { legs: false });
     dom.explanationStatus.textContent = 'Подсказка • Без штрафа';
     dom.explanationStatus.className = 'status-pill info';
   }
@@ -878,6 +889,8 @@ function renderMistakesScreen() {
     state.storage.mistakesArray.includes(card.id)
   );
 
+  dom.btnPracticeMistakes?.classList.toggle('hidden', mistakeCards.length === 0);
+
   if (mistakeCards.length === 0) {
     dom.mistakesList.innerHTML = `
       <div class="empty-state">
@@ -988,6 +1001,11 @@ dom.btnResetProgress?.addEventListener('click', () => {
     wrongAnswers: 0,
     mistakesArray: []
   };
+  state.correctCount = 0;
+  state.wrongCount = 0;
+  state.combo = 0;
+  updateComboUI();
+  updateHeaderStats();
   saveStatsToStorage();
   renderProfileScreen();
 });
@@ -996,5 +1014,45 @@ dom.tabButtons.forEach(btn => {
   btn.addEventListener('click', () => switchTab(btn.dataset.tab));
 });
 
+// Кнопка «‹ Предмет» в шапке — возврат к выбору предмета
+dom.btnChangeSubject?.addEventListener('click', () => {
+  haptic.selection();
+  goBackToMenu();
+});
+
+// Кнопка «Сменить предмет» на экране итогов
+dom.btnFinishMenu?.addEventListener('click', () => {
+  dom.finishScreen?.classList.add('hidden');
+  goBackToMenu();
+});
+
+// Кнопка «Прорешать ошибки свайпами»
+dom.btnPracticeMistakes?.addEventListener('click', () => {
+  const mistakeCards = state.currentSubjectData.filter(card =>
+    state.storage.mistakesArray.includes(card.id)
+  );
+  if (mistakeCards.length === 0) return;
+  state.sessionMode = 'mistakes';
+  state.cards = [...mistakeCards];
+  shuffleArray(state.cards);
+  state.currentIndex = 0;
+  state.correctCount = 0;
+  state.wrongCount = 0;
+  switchTab('swipes');
+});
+
+// --- ПУШИСТИК: реакции ---
+let mascotTimer = null;
+function reactMascot(mood, ms = 1100) {
+  if (!dom.mascotReact) return;
+  setMascot(dom.mascotReact, mood, { legs: false });
+  dom.mascotReact.classList.remove('hidden', 'pop');
+  void dom.mascotReact.offsetWidth;
+  dom.mascotReact.classList.add('pop');
+  clearTimeout(mascotTimer);
+  mascotTimer = setTimeout(() => dom.mascotReact.classList.add('hidden'), ms);
+}
+
 checkAndResetDailyLimit();
+mountMascots();
 updateMistakesBadge();
