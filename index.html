@@ -6,7 +6,7 @@
     <title>ЕГЭ Тиндер — Свайп-тренажёр</title>
     <!-- Подключение официального SDK Telegram WebApp -->
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
-    <link rel="stylesheet" href="style.css?v=13">
+    <link rel="stylesheet" href="style.css?v=14">
 </head>
 <body>
 
@@ -15,6 +15,7 @@
         <div class="start-content">
             <h1>ЕГЭ Тиндер</h1>
             <p>Выбери предмет для тренировки:</p>
+            <div class="start-streak-badge hidden" id="start-streak-badge"></div>
             <div class="subject-buttons">
                 <button class="subject-btn" data-subject="russian">Русский язык</button>
                 <button class="subject-btn" data-subject="social">Обществознание</button>
@@ -30,6 +31,16 @@
 
             <!-- ЭКРАН 1: ЗАДАНИЯ (СВАЙПЫ) -->
             <header class="header">
+                <div class="header-top">
+                    <button class="btn-change-subject" id="btn-change-subject" type="button" title="Сменить предмет">
+                        <span class="switch-arrow">‹</span>
+                        <span class="switch-label" id="header-subject-name">Предмет</span>
+                    </button>
+                    <div class="header-badges">
+                        <span class="combo-badge hidden" id="header-combo" title="Комбо правильных ответов">⚡ x2</span>
+                        <span class="streak-badge" id="header-streak" title="Серия дней подряд">🔥 <b id="header-streak-count">0</b></span>
+                    </div>
+                </div>
                 <div class="progress-bar">
                     <div class="progress-fill" id="progress-fill"></div>
                 </div>
@@ -42,6 +53,9 @@
 
             <!-- Игровая зона -->
             <main class="play-area">
+                <!-- Всплывающее уведомление о комбо -->
+                <div class="combo-toast hidden" id="combo-toast"></div>
+
                 <!-- Боковые индикаторы выбора букв/вариантов -->
                 <div class="choice-badge choice-left" id="badge-left">А</div>
                 <div class="choice-badge choice-right" id="badge-right">О</div>
@@ -96,11 +110,11 @@
                 </div>
             </section>
 
-            <!-- Экран завершения тренировки -->
+            <!-- Экран завершения серии -->
             <section class="finish-screen hidden" id="finish-screen">
                 <div class="finish-card">
-                    <h2>Тренировка завершена! 🎉</h2>
-                    <p class="finish-subtitle">Все карточки пройдены. Вот твой результат:</p>
+                    <h2 id="finish-title">Серия завершена! 🎉</h2>
+                    <p class="finish-subtitle" id="finish-subtitle">Ты прошёл 5 карточек. Вот твой результат:</p>
                     <div class="finish-stats-grid">
                         <div class="finish-stat-box correct">
                             <span class="stat-value" id="final-correct">0</span>
@@ -115,7 +129,10 @@
                             <span class="stat-label">Подсмотрено</span>
                         </div>
                     </div>
-                    <button class="btn-primary" id="btn-restart" type="button">Пройти ещё раз</button>
+                    <div class="finish-actions">
+                        <button class="btn-primary" id="btn-restart" type="button">Следующие 5 карточек</button>
+                        <button class="btn-secondary" id="btn-finish-menu" type="button">Сменить предмет</button>
+                    </div>
                 </div>
             </section>
 
@@ -135,8 +152,13 @@
 
         <!-- ЭКРАН 2: ОШИБКИ (МЭТЧИ) -->
         <div id="tab-mistakes" class="tab-view hidden">
-            <h2 class="screen-title">Мои ошибки 🧠</h2>
-            <p class="screen-subtitle">Нажми на карточку, чтобы увидеть правило</p>
+            <div class="mistakes-top">
+                <h2 class="screen-title">Мои ошибки 🧠</h2>
+                <p class="screen-subtitle">Все предметы • Нажми на карточку, чтобы увидеть правило</p>
+                <button class="btn-primary btn-practice-mistakes hidden" id="btn-practice-mistakes" type="button">
+                    🔥 Прорешать ошибки свайпами
+                </button>
+            </div>
             <div id="mistakes-list" class="mistakes-list"></div>
         </div>
 
@@ -155,6 +177,14 @@
                     <div class="profile-stat-box">
                         <span class="stat-value" id="prof-winrate">0%</span>
                         <span class="stat-label">Винрейт (Точность)</span>
+                    </div>
+                    <div class="profile-stat-box">
+                        <span class="stat-value streak-value" id="prof-streak">🔥 0</span>
+                        <span class="stat-label" id="prof-streak-label">Дней подряд</span>
+                    </div>
+                    <div class="profile-stat-box">
+                        <span class="stat-value combo-value" id="prof-best-combo">⚡ x0</span>
+                        <span class="stat-label">Лучшее комбо</span>
                     </div>
                 </div>
 
@@ -208,6 +238,6 @@
     </div>
 
     <!-- 3. Подключение логики -->
-    <script type="module" src="app.js?v=13"></script>
+    <script type="module" src="app.js?v=14"></script>
 </body>
 </html>

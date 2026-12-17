@@ -1,4 +1,19 @@
 // Файл: data.js
+export const SUBJECTS = [
+  { key: 'russian', name: 'Русский язык', shortName: 'Русский' },
+  { key: 'social', name: 'Обществознание', shortName: 'Общество' },
+  { key: 'math_profile', name: 'Математика (Профиль)', shortName: 'Мат. Профиль' },
+  { key: 'math_basic', name: 'Математика (База)', shortName: 'Мат. База' }
+];
+
+export function getSubjectMeta(subjectKey) {
+  return SUBJECTS.find(s => s.key === subjectKey) || {
+    key: subjectKey,
+    name: 'Предмет',
+    shortName: 'Предмет'
+  };
+}
+
 export async function loadSubjectDatabase(subjectKey) {
   try {
     let module;

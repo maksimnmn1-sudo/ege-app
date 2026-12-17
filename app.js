@@ -1,4 +1,4 @@
-import { loadSubjectDatabase } from './data.js';
+import { SUBJECTS, getSubjectMeta, loadSubjectDatabase } from './data.js';
 
 // --- 1. ИНИЦИАЛИЗАЦИЯ TELEGRAM WEB APP ---
 const tg = window.Telegram?.WebApp;
@@ -20,7 +20,15 @@ const haptic = {
 // --- 2. ЭЛЕМЕНТЫ DOM ---
 const dom = {
   startScreen: document.getElementById('start-screen'),
+  startStreakBadge: document.getElementById('start-streak-badge'),
   subjectButtons: document.querySelectorAll('.subject-btn'),
+
+  btnChangeSubject: document.getElementById('btn-change-subject'),
+  headerSubjectName: document.getElementById('header-subject-name'),
+  headerStreak: document.getElementById('header-streak'),
+  headerStreakCount: document.getElementById('header-streak-count'),
+  headerCombo: document.getElementById('header-combo'),
+  comboToast: document.getElementById('combo-toast'),
 
   card: document.getElementById('active-card'),
   cardFront: document.getElementById('card-front'),
@@ -51,10 +59,13 @@ const dom = {
   scoreWrong: document.getElementById('score-wrong'),
 
   finishScreen: document.getElementById('finish-screen'),
+  finishTitle: document.getElementById('finish-title'),
+  finishSubtitle: document.getElementById('finish-subtitle'),
   finalCorrect: document.getElementById('final-correct'),
   finalWrong: document.getElementById('final-wrong'),
   finalSkipped: document.getElementById('final-skipped'),
   btnRestart: document.getElementById('btn-restart'),
+  btnFinishMenu: document.getElementById('btn-finish-menu'),
 
   tabSwipes: document.getElementById('tab-swipes'),
   tabMistakes: document.getElementById('tab-mistakes'),
@@ -62,9 +73,13 @@ const dom = {
   tabButtons: document.querySelectorAll('.tab-btn'),
   mistakesBadge: document.getElementById('mistakes-badge'),
   mistakesList: document.getElementById('mistakes-list'),
+  btnPracticeMistakes: document.getElementById('btn-practice-mistakes'),
   profileName: document.getElementById('profile-name'),
   profTotal: document.getElementById('prof-total'),
   profWinrate: document.getElementById('prof-winrate'),
+  profStreak: document.getElementById('prof-streak'),
+  profStreakLabel: document.getElementById('prof-streak-label'),
+  profBestCombo: document.getElementById('prof-best-combo'),
   btnResetProgress: document.getElementById('btn-reset-progress'),
 
   // Новые элементы (скролл ошибки, лимит, пароль в профиле)
@@ -94,14 +109,18 @@ let savedStats = {
   wrongAnswers: 0,
   mistakesArray: [],
   dailyCount: 0,
+  dailyDate: null,
   isUnlimited: false,
-  lastActiveDate: null
+  lastActiveDate: null,
+  streakDays: 0,
+  bestCombo: 0
 };
 
 try {
   const raw = localStorage.getItem(STORAGE_KEY);
   if (raw) {
     const parsed = JSON.parse(raw);
+    const parsedLastActive = typeof parsed.lastActiveDate === 'string' ? parsed.lastActiveDate : null;
     savedStats = {
       totalSwipes: typeof parsed.totalSwipes === 'number' ? parsed.totalSwipes : 0,
       correctAnswers: typeof parsed.correctAnswers === 'number' ? parsed.correctAnswers : 0,
@@ -109,8 +128,11 @@ try {
       // Главный фикс: если массива ошибок не было в старой памяти, создаем пустой
       mistakesArray: Array.isArray(parsed.mistakesArray) ? parsed.mistakesArray : [],
       dailyCount: typeof parsed.dailyCount === 'number' ? parsed.dailyCount : 0,
+      dailyDate: typeof parsed.dailyDate === 'string' ? parsed.dailyDate : parsedLastActive,
       isUnlimited: typeof parsed.isUnlimited === 'boolean' ? parsed.isUnlimited : false,
-      lastActiveDate: typeof parsed.lastActiveDate === 'string' ? parsed.lastActiveDate : null
+      lastActiveDate: parsedLastActive,
+      streakDays: typeof parsed.streakDays === 'number' && parsed.streakDays >= 0 ? parsed.streakDays : 0,
+      bestCombo: typeof parsed.bestCombo === 'number' && parsed.bestCombo >= 0 ? parsed.bestCombo : 0
     };
   }
 } catch (e) {
@@ -121,6 +143,8 @@ let state = {
   currentTab: 'swipes',
   storage: savedStats,
   hasActiveSubject: false,
+  sessionMode: 'subject', // 'subject' | 'mistakes'
+  currentSubjectKey: null,
   currentSubjectData: [],
   seenCardIds: new Set(),
   cards: [],
@@ -129,6 +153,8 @@ let state = {
   correctCount: 0,
   wrongCount: 0,
   skippedCount: 0,
+  combo: 0,
+  isBatchFinished: false,
 
   isExplanationMode: false,
   isAnimating: false,
@@ -139,31 +165,199 @@ let state = {
   crossedThreshold: false
 };
 
+const subjectCardsCache = new Map();
+let comboToastTimer = null;
+
 function saveStatsToStorage() {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(state.storage));
   updateMistakesBadge();
 }
 
-// --- СИСТЕМА ДНЕВНОГО ЛИМИТА (5 карточек/день) ---
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function pluralizeDays(n) {
+  const abs = Math.abs(n);
+  const mod100 = abs % 100;
+  const mod10 = abs % 10;
+  if (mod100 >= 11 && mod100 <= 14) return 'дней';
+  if (mod10 === 1) return 'день';
+  if (mod10 >= 2 && mod10 <= 4) return 'дня';
+  return 'дней';
+}
+
+// --- СИСТЕМА ДНЕВНОГО ЛИМИТА (5 карточек/день) И СЕРИИ ДНЕЙ (STREAK) ---
 const DAILY_LIMIT = 5;
 const UNLOCK_PASSWORD = '123456';
 
-function getTodayKey() {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
+function formatDateKey(dateObj) {
+  const y = dateObj.getFullYear();
+  const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+  const d = String(dateObj.getDate()).padStart(2, '0');
   return `${y}-${m}-${d}`;
+}
+
+function getTodayKey() {
+  return formatDateKey(new Date());
+}
+
+function getYesterdayKey() {
+  const d = new Date();
+  d.setDate(d.getDate() - 1);
+  return formatDateKey(d);
 }
 
 function checkAndResetDailyLimit() {
   const today = getTodayKey();
-  if (typeof state.storage.dailyCount !== 'number') state.storage.dailyCount = 0;
-  if (typeof state.storage.isUnlimited !== 'boolean') state.storage.isUnlimited = false;
-  if (state.storage.lastActiveDate !== today) {
-    state.storage.lastActiveDate = today;
+  const yesterday = getYesterdayKey();
+  let changed = false;
+
+  if (typeof state.storage.dailyCount !== 'number') {
     state.storage.dailyCount = 0;
+    changed = true;
+  }
+  if (typeof state.storage.isUnlimited !== 'boolean') {
+    state.storage.isUnlimited = false;
+    changed = true;
+  }
+  if (typeof state.storage.streakDays !== 'number' || state.storage.streakDays < 0) {
+    state.storage.streakDays = 0;
+    changed = true;
+  }
+  if (typeof state.storage.bestCombo !== 'number' || state.storage.bestCombo < 0) {
+    state.storage.bestCombo = 0;
+    changed = true;
+  }
+
+  // Сбрасываем дневной счётчик при наступлении нового дня, не затирая lastActiveDate до первого ответа
+  if (state.storage.dailyDate !== today) {
+    state.storage.dailyDate = today;
+    state.storage.dailyCount = 0;
+    changed = true;
+  }
+
+  // Проверяем актуальность серии дней
+  const lastActive = state.storage.lastActiveDate;
+  if (lastActive === today) {
+    // Мягкая миграция: если пользователь уже играл сегодня до появления счётчика серии
+    if (state.storage.streakDays === 0 && (state.storage.totalSwipes > 0 || state.storage.dailyCount > 0)) {
+      state.storage.streakDays = 1;
+      changed = true;
+    }
+  } else if (lastActive && lastActive !== yesterday) {
+    // Пропущен хотя бы один полный день — серия прервалась
+    if (state.storage.streakDays !== 0) {
+      state.storage.streakDays = 0;
+      changed = true;
+    }
+  }
+
+  if (changed) {
     saveStatsToStorage();
+  }
+  updateStreakUI();
+}
+
+function recordDailyActivity() {
+  const today = getTodayKey();
+  const yesterday = getYesterdayKey();
+  let streakIncreased = false;
+
+  if (state.storage.lastActiveDate !== today) {
+    if (state.storage.lastActiveDate === yesterday) {
+      state.storage.streakDays = (state.storage.streakDays || 0) + 1;
+    } else {
+      state.storage.streakDays = 1;
+    }
+    state.storage.lastActiveDate = today;
+    streakIncreased = true;
+    saveStatsToStorage();
+  } else if ((state.storage.streakDays || 0) === 0) {
+    state.storage.streakDays = 1;
+    streakIncreased = true;
+    saveStatsToStorage();
+  }
+
+  updateStreakUI(streakIncreased);
+}
+
+function triggerPopAnimation(el) {
+  if (!el) return;
+  el.classList.remove('badge-pop');
+  void el.offsetWidth;
+  el.classList.add('badge-pop');
+}
+
+function updateStreakUI(animate = false) {
+  const days = state.storage.streakDays || 0;
+
+  if (dom.headerStreakCount) {
+    dom.headerStreakCount.textContent = days;
+  }
+  if (dom.headerStreak) {
+    dom.headerStreak.classList.toggle('active', days > 0);
+    dom.headerStreak.title = `Серия: ${days} ${pluralizeDays(days)} подряд`;
+    if (animate) triggerPopAnimation(dom.headerStreak);
+  }
+  if (dom.startStreakBadge) {
+    if (days > 0) {
+      dom.startStreakBadge.textContent = `🔥 Серия: ${days} ${pluralizeDays(days)} подряд`;
+      dom.startStreakBadge.classList.remove('hidden');
+    } else {
+      dom.startStreakBadge.classList.add('hidden');
+    }
+  }
+  if (dom.profStreak) {
+    dom.profStreak.textContent = `🔥 ${days}`;
+  }
+  if (dom.profStreakLabel) {
+    dom.profStreakLabel.textContent = days > 0
+      ? `${pluralizeDays(days)} подряд`
+      : 'Дней подряд';
+  }
+}
+
+function showComboToast(combo) {
+  if (!dom.comboToast || combo < 2) return;
+  if (comboToastTimer) {
+    clearTimeout(comboToastTimer);
+    comboToastTimer = null;
+  }
+
+  dom.comboToast.textContent = combo >= 5
+    ? `Огненное комбо x${combo}! 🔥`
+    : `Комбо x${combo}! ⚡`;
+  dom.comboToast.classList.remove('hidden', 'animate');
+  void dom.comboToast.offsetWidth;
+  dom.comboToast.classList.add('animate');
+
+  comboToastTimer = setTimeout(() => {
+    dom.comboToast?.classList.add('hidden');
+    dom.comboToast?.classList.remove('animate');
+  }, 950);
+}
+
+function updateComboUI(animate = false) {
+  if (!dom.headerCombo) return;
+
+  if (state.combo >= 2) {
+    const icon = state.combo >= 5 ? '🔥' : '⚡';
+    dom.headerCombo.textContent = `${icon} x${state.combo}`;
+    dom.headerCombo.classList.remove('hidden');
+    dom.headerCombo.classList.toggle('hot', state.combo >= 5);
+    if (animate) {
+      triggerPopAnimation(dom.headerCombo);
+      showComboToast(state.combo);
+    }
+  } else {
+    dom.headerCombo.classList.add('hidden');
+    dom.headerCombo.classList.remove('hot', 'badge-pop');
   }
 }
 

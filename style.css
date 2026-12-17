@@ -1071,3 +1071,243 @@ body, html {
 
 .promo-message.success { color: var(--color-success); }
 .promo-message.error { color: var(--color-error); }
+
+/* === НОВЫЕ ФИЧИ: ШАПКА, СМЕНА ПРЕДМЕТА, STREAK, КОМБО, ОШИБКИ, ИТОГИ === */
+
+/* Бейдж серии на стартовом экране */
+.start-streak-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+  padding: 6px 14px;
+  border-radius: 99px;
+  background-color: rgba(245, 158, 11, 0.16);
+  border: 1px solid rgba(245, 158, 11, 0.4);
+  color: var(--color-warning);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+/* Верхняя строка шапки экрана заданий */
+.header-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.btn-change-subject {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 62%;
+  padding: 6px 12px 6px 9px;
+  border-radius: 99px;
+  border: 1px solid rgba(128, 128, 128, 0.25);
+  background-color: var(--secondary-bg);
+  color: var(--text-color);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.btn-change-subject:active {
+  transform: scale(0.95);
+}
+
+.btn-change-subject.mistakes-mode {
+  border-color: rgba(239, 68, 68, 0.45);
+  background-color: rgba(239, 68, 68, 0.12);
+}
+
+.switch-arrow {
+  font-size: 18px;
+  line-height: 1;
+  color: var(--accent-color);
+  font-weight: 800;
+  margin-top: -2px;
+}
+
+.btn-change-subject.mistakes-mode .switch-arrow {
+  color: var(--color-error);
+}
+
+.switch-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.header-badges {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.streak-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 10px;
+  border-radius: 99px;
+  background-color: var(--secondary-bg);
+  border: 1px solid rgba(128, 128, 128, 0.22);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--hint-color);
+  transition: transform 0.2s ease, border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.streak-badge.active {
+  background-color: rgba(245, 158, 11, 0.16);
+  border-color: rgba(245, 158, 11, 0.45);
+  color: var(--color-warning);
+}
+
+.streak-badge b {
+  font-weight: 800;
+}
+
+.combo-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 5px 10px;
+  border-radius: 99px;
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.22), rgba(59, 130, 246, 0.24));
+  border: 1px solid rgba(16, 185, 129, 0.55);
+  color: var(--color-success);
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.combo-badge.hot {
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.24), rgba(239, 68, 68, 0.22));
+  border-color: rgba(245, 158, 11, 0.65);
+  color: var(--color-warning);
+}
+
+@keyframes badgePop {
+  0% { transform: scale(0.8); }
+  55% { transform: scale(1.16); }
+  100% { transform: scale(1); }
+}
+
+.badge-pop {
+  animation: badgePop 0.32s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+
+/* Всплывающий тост комбо над карточкой */
+.combo-toast {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 7px 16px;
+  border-radius: 99px;
+  background: linear-gradient(135deg, #f59e0b, #ef4444);
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.3px;
+  box-shadow: 0 8px 20px rgba(245, 158, 11, 0.35);
+  z-index: 40;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.combo-toast.animate {
+  animation: comboToastRise 0.95s ease-out forwards;
+}
+
+@keyframes comboToastRise {
+  0% { opacity: 0; transform: translate(-50%, 10px) scale(0.85); }
+  18% { opacity: 1; transform: translate(-50%, 0) scale(1.06); }
+  72% { opacity: 1; transform: translate(-50%, -4px) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -18px) scale(0.95); }
+}
+
+/* Экран итогов: кнопки действий */
+.finish-screen {
+  animation: fadeIn 0.22s ease forwards;
+}
+
+.finish-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.btn-secondary {
+  width: 100%;
+  padding: 12px 18px;
+  border-radius: 14px;
+  border: 1px solid rgba(128, 128, 128, 0.28);
+  background-color: transparent;
+  color: var(--hint-color);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.1s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.btn-secondary:active {
+  transform: scale(0.97);
+  background-color: rgba(128, 128, 128, 0.12);
+  color: var(--text-color);
+}
+
+/* Вкладка «Ошибки»: кнопка тренажёра и теги предметов */
+.mistakes-top {
+  flex-shrink: 0;
+  margin-bottom: 12px;
+}
+
+.mistakes-top .screen-subtitle {
+  margin-bottom: 12px;
+}
+
+.btn-practice-mistakes {
+  background: linear-gradient(135deg, var(--accent-color), #2563eb);
+  box-shadow: 0 6px 18px rgba(59, 130, 246, 0.28);
+}
+
+.mistake-meta-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.mistake-subject-tag {
+  display: inline-block;
+  padding: 3px 8px;
+  border-radius: 99px;
+  background-color: rgba(59, 130, 246, 0.16);
+  color: var(--accent-color);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.mistake-answer-line {
+  margin-bottom: 8px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background-color: rgba(16, 185, 129, 0.12);
+  color: var(--color-success);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+/* Профиль: цвета серии и комбо */
+.streak-value {
+  color: var(--color-warning);
+}
+
+.combo-value {
+  color: var(--accent-color);
+}
