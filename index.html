@@ -9,7 +9,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css?v=16">
-    <link rel="stylesheet" href="theme.css?v=3">
+    <link rel="stylesheet" href="theme.css?v=6">
 </head>
 <body>
 
@@ -28,7 +28,22 @@
                 <button class="subject-btn" data-subject="social">Обществознание</button>
                 <button class="subject-btn" data-subject="math_profile">Математика (Профиль)</button>
                 <button class="subject-btn" data-subject="math_basic">Математика (База)</button>
+                <button class="subject-btn" data-subject="history">История</button>
+                <button class="subject-btn" data-subject="biology">Биология</button>
+                <button class="subject-btn" data-subject="informatics">Информатика</button>
+                <button class="subject-btn" data-subject="english">Английский язык</button>
             </div>
+        </div>
+    </div>
+
+    <!-- 1.1 Выбор тем (фильтр по заданиям) -->
+    <div id="topic-screen" class="start-screen topic-screen hidden">
+        <div class="start-content topic-content">
+            <h2 id="topic-title" class="topic-title">Предмет</h2>
+            <p>Выбери задания / темы для тренировки:</p>
+            <div class="topic-chips" id="topic-chips"></div>
+            <button class="btn-primary" id="btn-topic-start" type="button">Начать</button>
+            <button class="btn-secondary" id="btn-topic-back" type="button">← К предметам</button>
         </div>
     </div>
 
@@ -116,6 +131,8 @@
                         Новые задания откроются завтра — возвращайся за новой порцией практики!
                     </p>
                     <button class="btn-primary" id="btn-go-profile" type="button">Снять лимит в Профиле →</button>
+                    <button class="btn-share" id="btn-share-limit" type="button">🎁 Пригласи друга: +10 карточек на сегодня</button>
+                    <button class="btn-stars hidden" type="button">⭐ Безлимит за Telegram Stars</button>
                 </div>
             </section>
 
@@ -201,6 +218,7 @@
                 <!-- Блок снятия дневного лимита по паролю -->
                 <div class="promo-box" id="promo-box">
                     <h3 class="promo-title">Доступ без ограничений</h3>
+                    <button class="btn-stars hidden" type="button">⭐ Купить безлимит за Telegram Stars</button>
 
                     <div class="promo-active-badge hidden" id="promo-active-badge">
                         ✨ Безлимит активен — карточки доступны без ограничений
@@ -223,6 +241,8 @@
 
                     <p class="promo-message hidden" id="promo-message"></p>
                 </div>
+
+                <button id="btn-share" class="btn-share" type="button">🎁 Пригласи друга: +10 карточек на сегодня</button>
 
                 <button id="btn-reset-progress" class="btn-danger" type="button">
                     🗑 Сбросить прогресс
@@ -248,6 +268,6 @@
     </div>
 
     <!-- 3. Подключение логики -->
-    <script type="module" src="app.js?v=18"></script>
+    <script type="module" src="app.js?v=20"></script>
 </body>
 </html>

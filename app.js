@@ -1,5 +1,7 @@
-import { SUBJECTS, getSubjectMeta, loadSubjectDatabase } from './data.js';
+import { SUBJECTS, getSubjectMeta, loadSubjectDatabase } from './data.js?v=2';
 import { mountMascots, setMascot } from './mascot.js';
+import { CONFIG, PASSWORD_UNLOCK_ENABLED } from './config.js';
+import { loadLocalStats, persistStats, pullCloudStats } from './storage.js';
 
 // --- 1. ИНИЦИАЛИЗАЦИЯ TELEGRAM WEB APP ---
 const tg = window.Telegram?.WebApp;
@@ -21,6 +23,14 @@ const haptic = {
 // --- 2. ЭЛЕМЕНТЫ DOM ---
 const dom = {
   startScreen: document.getElementById('start-screen'),
+  topicScreen: document.getElementById('topic-screen'),
+  topicTitle: document.getElementById('topic-title'),
+  topicChips: document.getElementById('topic-chips'),
+  btnTopicStart: document.getElementById('btn-topic-start'),
+  btnTopicBack: document.getElementById('btn-topic-back'),
+  btnShare: document.getElementById('btn-share'),
+  btnShareLimit: document.getElementById('btn-share-limit'),
+  starsButtons: document.querySelectorAll('.btn-stars'),
   startStreakBadge: document.getElementById('start-streak-badge'),
   subjectButtons: document.querySelectorAll('.subject-btn'),
 
@@ -103,44 +113,9 @@ const dom = {
 const SWIPE_THRESHOLD = 95;
 const TAP_THRESHOLD = 8;
 const BATCH_SIZE = 5;
-const STORAGE_KEY = 'ege_tinder_stats_v1';
 
 // Гарантируем, что статистика всегда имеет правильную структуру
-let savedStats = {
-  totalSwipes: 0,
-  correctAnswers: 0,
-  wrongAnswers: 0,
-  mistakesArray: [],
-  dailyCount: 0,
-  dailyDate: null,
-  isUnlimited: false,
-  lastActiveDate: null,
-  streakDays: 0,
-  bestCombo: 0
-};
-
-try {
-  const raw = localStorage.getItem(STORAGE_KEY);
-  if (raw) {
-    const parsed = JSON.parse(raw);
-    const parsedLastActive = typeof parsed.lastActiveDate === 'string' ? parsed.lastActiveDate : null;
-    savedStats = {
-      totalSwipes: typeof parsed.totalSwipes === 'number' ? parsed.totalSwipes : 0,
-      correctAnswers: typeof parsed.correctAnswers === 'number' ? parsed.correctAnswers : 0,
-      wrongAnswers: typeof parsed.wrongAnswers === 'number' ? parsed.wrongAnswers : 0,
-      // Главный фикс: если массива ошибок не было в старой памяти, создаем пустой
-      mistakesArray: Array.isArray(parsed.mistakesArray) ? parsed.mistakesArray : [],
-      dailyCount: typeof parsed.dailyCount === 'number' ? parsed.dailyCount : 0,
-      dailyDate: typeof parsed.dailyDate === 'string' ? parsed.dailyDate : parsedLastActive,
-      isUnlimited: typeof parsed.isUnlimited === 'boolean' ? parsed.isUnlimited : false,
-      lastActiveDate: parsedLastActive,
-      streakDays: typeof parsed.streakDays === 'number' && parsed.streakDays >= 0 ? parsed.streakDays : 0,
-      bestCombo: typeof parsed.bestCombo === 'number' && parsed.bestCombo >= 0 ? parsed.bestCombo : 0
-    };
-  }
-} catch (e) {
-  console.error('Ошибка чтения памяти, статистика сброшена.', e);
-}
+let savedStats = loadLocalStats();
 
 let state = {
   currentTab: 'swipes',
@@ -151,6 +126,7 @@ let state = {
   currentSubjectData: [],
   seenCardIds: new Set(),
   cards: [],
+  pool: [],
 
   currentIndex: 0,
   correctCount: 0,
@@ -172,7 +148,7 @@ const subjectCardsCache = new Map();
 let comboToastTimer = null;
 
 function saveStatsToStorage() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(state.storage));
+  persistStats(state.storage);
   updateMistakesBadge();
 }
 
@@ -198,6 +174,12 @@ function pluralizeDays(n) {
 // --- СИСТЕМА ДНЕВНОГО ЛИМИТА (5 карточек/день) И СЕРИИ ДНЕЙ (STREAK) ---
 const DAILY_LIMIT = 5;
 const UNLOCK_PASSWORD = '123456';
+
+// Лимит на сегодня = базовый + бонус за приглашение/«Поделиться»
+function getDailyLimit() {
+  const bonus = state.storage.bonusDate === getTodayKey() ? (state.storage.bonusCards || 0) : 0;
+  return DAILY_LIMIT + bonus;
+}
 
 function formatDateKey(dateObj) {
   const y = dateObj.getFullYear();
@@ -366,7 +348,7 @@ function updateComboUI(animate = false) {
 
 function isDailyLimitReached() {
   checkAndResetDailyLimit();
-  return !state.storage.isUnlimited && state.storage.dailyCount >= DAILY_LIMIT;
+  return !state.storage.isUnlimited && state.storage.dailyCount >= getDailyLimit();
 }
 
 function incrementDailyCount() {
@@ -401,6 +383,104 @@ dom.subjectButtons.forEach(btn => {
   });
 });
 
+// --- 3.1 ВЫБОР ПРЕДМЕТА, НОРМАЛИЗАЦИЯ БАЗ И ФИЛЬТР ПО ТЕМАМ ---
+function pickWrongIndex(options, correctIdx) {
+  const wrong = options.map((_, i) => i).filter(i => i !== correctIdx);
+  return wrong[Math.floor(Math.random() * wrong.length)];
+}
+
+// Для карточек с массивом options: при КАЖДОМ показе берём случайный неверный
+// вариант и случайно расставляем ответы влево/вправо.
+function rerollChoice(card) {
+  if (!card || !Array.isArray(card.allOptions)) return;
+  const correctText = String(card.allOptions[card.correctIdx]);
+  const wrongText = String(card.allOptions[pickWrongIndex(card.allOptions, card.correctIdx)]);
+  const correctLeft = Math.random() < 0.5;
+  card.options = {
+    left: correctLeft ? correctText : wrongText,
+    right: correctLeft ? wrongText : correctText
+  };
+  card.correctAnswer = correctLeft ? 'left' : 'right';
+}
+
+function normalizeCards(rawData, subjectKey) {
+  return rawData.map((item, idx) => {
+    const hasTopic = !!(item.taskId || item.theme);
+    const common = {
+      subject: subjectKey,
+      id: `${subjectKey}_${item.id ?? idx}`,
+      taskId: item.taskId || `Задание ${idx + 1}`,
+      theme: item.theme || 'ЕГЭ',
+      content: item.content || item.question || '',
+      topicKey: hasTopic ? `${item.taskId || ''}|${item.theme || ''}` : null,
+      topicLabel: hasTopic ? [item.taskId, item.theme].filter(Boolean).join(' · ') : null
+    };
+
+    // Формат: options: ["А","Б","В","Г"] + correct: индекс
+    if (Array.isArray(item.options) && typeof item.correct === 'number') {
+      const correctText = String(item.options[item.correct]);
+      return {
+        ...common,
+        fullWord: item.fullWord || `${item.question || item.content} — Ответ: ${correctText}`,
+        type: 'choice',
+        allOptions: item.options,
+        correctIdx: item.correct,
+        options: { left: '', right: '' },
+        correctAnswer: 'left',
+        explanation: item.explanation || ''
+      };
+    }
+
+    // Уже готовый формат (choice с left/right или binary)
+    return { ...item, ...common };
+  });
+}
+
+function buildTopics(cards) {
+  const map = new Map();
+  cards.forEach(c => {
+    if (!c.topicKey) return;
+    const t = map.get(c.topicKey) || { key: c.topicKey, label: c.topicLabel, count: 0 };
+    t.count++;
+    map.set(c.topicKey, t);
+  });
+  return [...map.values()].sort((a, b) => a.label.localeCompare(b.label, 'ru', { numeric: true }));
+}
+
+const topicUI = { subjectKey: null, topics: [], selected: new Set() };
+
+function renderTopicChips() {
+  dom.topicChips.innerHTML = '';
+  const total = state.currentSubjectData.length;
+
+  const mk = (label, count, active, onClick) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'topic-chip' + (active ? ' selected' : '');
+    b.innerHTML = `${escapeHtml(label)} <span class="chip-count">${count}</span>`;
+    b.addEventListener('click', onClick);
+    dom.topicChips.appendChild(b);
+  };
+
+  mk('Все темы', total, topicUI.selected.size === 0, () => {
+    topicUI.selected.clear();
+    renderTopicChips();
+  });
+  topicUI.topics.forEach(t => {
+    mk(t.label, t.count, topicUI.selected.has(t.key), () => {
+      if (topicUI.selected.has(t.key)) topicUI.selected.delete(t.key);
+      else topicUI.selected.add(t.key);
+      haptic.selection();
+      renderTopicChips();
+    });
+  });
+
+  const chosen = topicUI.selected.size === 0
+    ? total
+    : state.currentSubjectData.filter(c => topicUI.selected.has(c.topicKey)).length;
+  dom.btnTopicStart.textContent = `Начать • ${chosen} карточ.`;
+}
+
 async function startSession(subjectKey) {
   const rawData = await loadSubjectDatabase(subjectKey);
   if (!rawData || !Array.isArray(rawData) || rawData.length === 0) {
@@ -408,46 +488,37 @@ async function startSession(subjectKey) {
     return;
   }
 
-  // Приводим КАЖДУЮ карточку к единому рабочему формату
-  state.currentSubjectData = rawData.map((item, idx) => {
-    // Если это база с массивом options: ["А", "Б", "В", "Г"] и числом correct: 0..3
-    if (Array.isArray(item.options) && typeof item.correct === 'number') {
-      const correctText = String(item.options[item.correct]);
-      // Берем один неправильный вариант для пары
-      const wrongIdx = item.correct === 0 ? 1 : 0;
-      const wrongText = String(item.options[wrongIdx]);
+  state.currentSubjectKey = subjectKey;
+  state.currentSubjectData = normalizeCards(rawData, subjectKey);
 
-      // Случайно ставим правильный ответ влево или вправо
-      const putCorrectLeft = idx % 2 === 0;
+  const topics = buildTopics(state.currentSubjectData);
+  if (topics.length < 2) {
+    beginTraining(subjectKey, new Set());
+    return;
+  }
 
-      return {
-        id: `${subjectKey}_${item.id ?? idx}`,
-        taskId: item.taskId || `Задание ${idx + 1}`,
-        theme: item.theme || 'ЕГЭ',
-        content: item.content || item.question || '',
-        fullWord: item.fullWord || `${ item.question || item.content } — Ответ: ${correctText}`,
-        type: 'choice',
-        options: {
-          left: putCorrectLeft ? correctText : wrongText,
-          right: putCorrectLeft ? wrongText : correctText
-        },
-        correctAnswer: putCorrectLeft ? 'left' : 'right',
-        explanation: item.explanation || ''
-      };
-    }
+  // Показываем выбор тем; восстанавливаем прошлый выбор
+  const saved = state.storage.topicFilters?.[subjectKey] || [];
+  topicUI.subjectKey = subjectKey;
+  topicUI.topics = topics;
+  topicUI.selected = new Set(saved.filter(k => topics.some(t => t.key === k)));
 
-    // Если карточка уже в новом формате (с options.left / options.right или binary)
-    return {
-      ...item,
-      id: `${subjectKey}_${item.id ?? idx}`,
-      taskId: item.taskId || `Задание ${idx + 1}`,
-      theme: item.theme || 'ЕГЭ',
-      content: item.content || item.question || ''
-    };
-  });
+  dom.topicTitle.textContent = getSubjectMeta(subjectKey).name;
+  renderTopicChips();
+  dom.startScreen.classList.add('hidden');
+  dom.topicScreen.classList.remove('hidden');
+}
 
-  shuffleArray(state.currentSubjectData);
-  state.seenCardIds.clear();
+function beginTraining(subjectKey, selectedKeys) {
+  const all = state.currentSubjectData;
+  const pool = selectedKeys.size > 0 ? all.filter(c => selectedKeys.has(c.topicKey)) : [...all];
+  if (pool.length === 0) return;
+
+  state.storage.topicFilters = state.storage.topicFilters || {};
+  state.storage.topicFilters[subjectKey] = [...selectedKeys];
+  saveStatsToStorage();
+
+  state.pool = pool;
   state.hasActiveSubject = true;
   state.sessionMode = 'subject';
   state.isAnimating = false;
@@ -458,7 +529,10 @@ async function startSession(subjectKey) {
   state.wrongCount = 0;
   state.skippedCount = 0;
 
+  if (dom.headerSubjectName) dom.headerSubjectName.textContent = getSubjectMeta(subjectKey).shortName;
+
   dom.startScreen.classList.add('hidden');
+  dom.topicScreen?.classList.add('hidden');
   dom.finishScreen?.classList.add('hidden');
 
   if (tg?.BackButton) {
@@ -466,10 +540,12 @@ async function startSession(subjectKey) {
     tg.BackButton.onClick(goBackToMenu);
   }
 
+  startRound();
   loadNextBatch();
 }
 
 function goBackToMenu() {
+  dom.topicScreen?.classList.add('hidden');
   state.hasActiveSubject = false;
   switchTab('swipes');
   dom.startScreen.classList.remove('hidden');
@@ -480,18 +556,99 @@ function goBackToMenu() {
 }
 
 // --- 3.2 ВЫДАЧА БАТЧАМИ ПО 5 КАРТОЧЕК ---
+// --- 3.2 УМНЫЙ ПОВТОР: взвешенная выдача батчами по 5 карточек ---
+// cardStats[subject][cardId] = [серия верных подряд, всего ошибок/подсмотров]
+function getStat(card) {
+  return state.storage.cardStats?.[card.subject]?.[card.id] || null;
+}
+
+function setStat(card, streak, miss) {
+  state.storage.cardStats = state.storage.cardStats || {};
+  (state.storage.cardStats[card.subject] ||= {})[card.id] = [streak, miss];
+}
+
+function recordResult(card, correct) {
+  if (!card) return;
+  let [streak, miss] = getStat(card) || [0, 0];
+
+  if (correct) {
+    streak++;
+    // 3 верных подряд — ошибка считается отработанной
+    if (streak >= 3 && state.storage.mistakesArray.includes(card.id)) {
+      state.storage.mistakesArray = state.storage.mistakesArray.filter(id => id !== card.id);
+    }
+  } else {
+    streak = 0;
+    miss++;
+    // вернуть карточку в круг, чтобы она появилась в ближайших батчах
+    state.seenCardIds.delete(card.id);
+  }
+  setStat(card, streak, miss);
+}
+
+// Чем больше вес — тем чаще карточка попадает в батч
+function cardWeight(card) {
+  const s = getStat(card);
+  if (!s) return 1.5;                       // новая — приоритетнее среднего
+  const [streak, miss] = s;
+  let w = 1;
+  if (miss > 0 && streak === 0) w = 4 + Math.min(miss, 4);   // только что ошибся
+  else if (miss > 0 && streak < 3) w = 2.5;                  // ещё закрепляем
+  else if (streak >= 5) w = 0.15;                            // выучена
+  else if (streak >= 3) w = 0.4;
+  if (state.storage.mistakesArray.includes(card.id)) w += 2;
+  return w;
+}
+
+function pickWeighted(list, n) {
+  const rest = [...list];
+  const out = [];
+  while (out.length < n && rest.length > 0) {
+    const weights = rest.map(cardWeight);
+    const total = weights.reduce((a, b) => a + b, 0);
+    let r = Math.random() * total;
+    let i = 0;
+    for (; i < rest.length; i++) {
+      r -= weights[i];
+      if (r <= 0) break;
+    }
+    out.push(rest.splice(Math.min(i, rest.length - 1), 1)[0]);
+  }
+  return out;
+}
+
+// Начало круга: хорошо выученные карточки пропускаем с вероятностью 60%
+function startRound() {
+  state.seenCardIds.clear();
+  const maxSkip = Math.max(0, state.pool.length - BATCH_SIZE);
+  let skipped = 0;
+  const mastered = state.pool.filter(c => (getStat(c)?.[0] || 0) >= 4);
+  shuffleArray(mastered);
+  for (const c of mastered) {
+    if (skipped >= maxSkip) break;
+    if (Math.random() < 0.6) {
+      state.seenCardIds.add(c.id);
+      skipped++;
+    }
+  }
+}
+
 function loadNextBatch() {
-  let unseen = state.currentSubjectData.filter(c => !state.seenCardIds.has(c.id));
+  state.sessionMode = 'subject';
+  let unseen = state.pool.filter(c => !state.seenCardIds.has(c.id));
 
   if (unseen.length === 0) {
-    state.seenCardIds.clear();
-    shuffleArray(state.currentSubjectData);
-    unseen = [...state.currentSubjectData];
+    startRound();
+    unseen = state.pool.filter(c => !state.seenCardIds.has(c.id));
+    if (unseen.length === 0) {
+      state.seenCardIds.clear();
+      unseen = [...state.pool];
+    }
     haptic.notify('success');
-    if (tg?.showAlert) tg.showAlert('Все задания пройдены! Начинаем новый круг.');
+    if (tg?.showAlert) tg.showAlert('Круг пройден! Начинаем новый — ошибки будут попадаться чаще.');
   }
 
-  const batch = unseen.slice(0, BATCH_SIZE);
+  const batch = pickWeighted(unseen, BATCH_SIZE);
   batch.forEach(c => state.seenCardIds.add(c.id));
 
   state.cards = batch;
@@ -515,6 +672,7 @@ hideLimitScreen();
   }
 
   const cardData = state.cards[state.currentIndex];
+  rerollChoice(cardData);
   state.isExplanationMode = false;
   state.isAnimating = false;
 
@@ -660,6 +818,7 @@ function processChoice(direction) {
 
     state.storage.totalSwipes++;
     const isCorrect = direction === cardData.correctAnswer;
+    recordResult(cardData, isCorrect);
 
     if (isCorrect) {
       state.storage.correctAnswers++;
@@ -729,6 +888,8 @@ function handleDontKnow() {
     return;
   }
   state.skippedCount++;
+  recordResult(state.cards[state.currentIndex], false);
+  saveStatsToStorage();
   incrementDailyCount();
 
   haptic.impact('medium');
@@ -859,7 +1020,9 @@ function switchTab(tabName) {
 
   if (tabName !== 'swipes') {
     dom.startScreen.classList.add('hidden');
+    dom.topicScreen?.classList.add('hidden');
   } else if (!state.hasActiveSubject) {
+    dom.topicScreen?.classList.add('hidden');
     dom.startScreen.classList.remove('hidden');
   } else if (isDailyLimitReached()) {
     showLimitScreen();
@@ -936,6 +1099,7 @@ function renderMistakesScreen() {
 // --- 10. ЭКРАН «ПРОФИЛЬ» ---
 function renderProfileScreen() {
   checkAndResetDailyLimit();
+  refreshMonetizationUI();
 
   const tgUser = tg?.initDataUnsafe?.user;
   if (tgUser?.first_name) {
@@ -952,14 +1116,15 @@ function renderProfileScreen() {
     dom.promoActiveBadge?.classList.remove('hidden');
     dom.promoForm?.classList.add('hidden');
   } else {
-    const used = Math.min(dailyCount || 0, DAILY_LIMIT);
-    if (dom.profDailyStatus) dom.profDailyStatus.textContent = `Сегодня пройдено: ${used} / ${DAILY_LIMIT} карточек`;
+    const used = Math.min(dailyCount || 0, getDailyLimit());
+    if (dom.profDailyStatus) dom.profDailyStatus.textContent = `Сегодня пройдено: ${used} / ${getDailyLimit()} карточек`;
     dom.promoActiveBadge?.classList.add('hidden');
-    dom.promoForm?.classList.remove('hidden');
+    dom.promoForm?.classList.toggle('hidden', !PASSWORD_UNLOCK_ENABLED);
   }
 }
 
 function handleActivatePromo() {
+  if (!PASSWORD_UNLOCK_ENABLED) return;
   const entered = (dom.promoInput?.value || '').trim();
 
   if (entered === UNLOCK_PASSWORD) {
@@ -999,7 +1164,8 @@ dom.btnResetProgress?.addEventListener('click', () => {
     totalSwipes: 0,
     correctAnswers: 0,
     wrongAnswers: 0,
-    mistakesArray: []
+    mistakesArray: [],
+    cardStats: {}
   };
   state.correctCount = 0;
   state.wrongCount = 0;
@@ -1056,3 +1222,203 @@ function reactMascot(mood, ms = 1100) {
 checkAndResetDailyLimit();
 mountMascots();
 updateMistakesBadge();
+
+// ===================== НОВЫЕ ВОЗМОЖНОСТИ =====================
+
+function notify(message) {
+  if (tg?.showAlert) tg.showAlert(message);
+  else alert(message);
+}
+
+// --- Фильтр тем: кнопки ---
+dom.btnTopicStart?.addEventListener('click', () => {
+  if (!topicUI.subjectKey) return;
+  beginTraining(topicUI.subjectKey, new Set(topicUI.selected));
+});
+dom.btnTopicBack?.addEventListener('click', () => {
+  dom.topicScreen.classList.add('hidden');
+  dom.startScreen.classList.remove('hidden');
+});
+
+// --- Клавиатура: ← → Space / Enter (Telegram Desktop и браузер) ---
+let keyFlashTimer = null;
+function flashKey(btn) {
+  if (!btn) return;
+  btn.classList.add('key-press');
+  clearTimeout(keyFlashTimer);
+  keyFlashTimer = setTimeout(() => btn.classList.remove('key-press'), 160);
+}
+
+window.addEventListener('keydown', (e) => {
+  const tag = e.target?.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (state.currentTab !== 'swipes' || !state.hasActiveSubject) return;
+  if (!dom.limitScreen?.classList.contains('hidden')) return;
+  if (!dom.finishScreen?.classList.contains('hidden')) return;
+  if (e.repeat) return;
+
+  const key = e.key;
+  const handled = ['ArrowLeft', 'ArrowRight', 'ArrowDown', ' ', 'Spacebar', 'Enter'].includes(key);
+  if (!handled) return;
+  e.preventDefault();
+  document.activeElement?.blur?.();
+
+  if (state.isExplanationMode) {
+    if (key === 'Enter' || key === ' ' || key === 'Spacebar' || key === 'ArrowRight') {
+      flashKey(dom.btnNext);
+      goToNextCard();
+    }
+    return;
+  }
+  if (key === 'ArrowLeft') { flashKey(dom.btnSwipeLeft); processChoice('left'); }
+  else if (key === 'ArrowRight') { flashKey(dom.btnSwipeRight); processChoice('right'); }
+  else if (key === 'ArrowDown' || key === ' ' || key === 'Spacebar') { flashKey(dom.btnIdk); handleDontKnow(); }
+});
+// Пробел на сфокусированной кнопке срабатывает на keyup — гасим, чтобы не было двойного клика
+window.addEventListener('keyup', (e) => {
+  if ((e.key === ' ' || e.key === 'Spacebar') && e.target?.tagName === 'BUTTON') e.preventDefault();
+});
+
+// Подсказка про клавиши только на устройствах с мышью
+if (window.matchMedia?.('(hover: hover) and (pointer: fine)').matches) {
+  const hint = document.querySelector('.tap-hint');
+  if (hint) hint.textContent = '👆 Тап по карточке — «не знаю» • ⌨ ← → Space';
+}
+
+// --- Бонус за приглашение / «Поделиться» ---
+function afterLimitChange() {
+  renderProfileScreen();
+  if (!isDailyLimitReached()) {
+    hideLimitScreen();
+    if (state.hasActiveSubject && state.currentTab === 'swipes' && state.cards.length) {
+      renderCurrentCard();
+    }
+  }
+}
+
+function grantBonus(cards) {
+  const today = getTodayKey();
+  if (state.storage.bonusDate === today) {
+    state.storage.bonusCards = (state.storage.bonusCards || 0) + cards;
+  } else {
+    state.storage.bonusDate = today;
+    state.storage.bonusCards = cards;
+  }
+  saveStatsToStorage();
+  afterLimitChange();
+}
+
+function getUserId() {
+  return tg?.initDataUnsafe?.user?.id;
+}
+
+function buildShareLink() {
+  const bot = CONFIG.BOT_USERNAME;
+  if (!bot) return location.href.split('?')[0].split('#')[0];
+  const base = CONFIG.MINI_APP_SHORT_NAME
+    ? `https://t.me/${bot}/${CONFIG.MINI_APP_SHORT_NAME}`
+    : `https://t.me/${bot}`;
+  const uid = getUserId();
+  return uid ? `${base}?startapp=ref_${uid}` : base;
+}
+
+function shareResult() {
+  const s = state.storage;
+  const text =
+    `Я решил ${s.totalSwipes} карточек в ЕГЭ Тиндер 🔥 Серия: ${s.streakDays || 0} дн.\n` +
+    `Заходи — получишь +${CONFIG.SHARE_BONUS} карточек на сегодня!`;
+  const url = `https://t.me/share/url?url=${encodeURIComponent(buildShareLink())}&text=${encodeURIComponent(text)}`;
+
+  if (tg?.openTelegramLink) tg.openTelegramLink(url);
+  else window.open(url, '_blank');
+
+  // Бонус отправителю — один раз в день
+  const today = getTodayKey();
+  if (s.shareDate !== today) {
+    s.shareDate = today;
+    grantBonus(CONFIG.SHARE_BONUS);
+    haptic.notify('success');
+    setTimeout(() => notify(`Спасибо! +${CONFIG.SHARE_BONUS} карточек на сегодня 🎁`), 600);
+  }
+}
+
+// Новичок, пришедший по реферальной ссылке, тоже получает бонус (один раз)
+function claimReferral() {
+  const sp = tg?.initDataUnsafe?.start_param;
+  if (!sp || !sp.startsWith('ref_') || state.storage.refClaimed) return;
+  if (String(sp.slice(4)) === String(getUserId())) return;
+  state.storage.refClaimed = true;
+  grantBonus(CONFIG.SHARE_BONUS);
+  notify(`Тебя пригласил друг — +${CONFIG.SHARE_BONUS} карточек на сегодня! 🎁`);
+}
+
+dom.btnShare?.addEventListener('click', shareResult);
+dom.btnShareLimit?.addEventListener('click', shareResult);
+
+// --- Оплата безлимита через Telegram Stars (нужен бэкенд, см. BACKEND.md) ---
+async function apiPost(path, body = {}) {
+  const res = await fetch(CONFIG.API_BASE + path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ initData: tg?.initData || '', ...body })
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+
+async function syncServerUnlimited() {
+  if (!CONFIG.API_BASE || !tg?.initData) return false;
+  try {
+    const r = await apiPost('/api/status');
+    if (r.unlimited && !state.storage.isUnlimited) {
+      state.storage.isUnlimited = true;
+      saveStatsToStorage();
+      afterLimitChange();
+    }
+    return !!r.unlimited;
+  } catch (e) {
+    console.warn('Не удалось проверить статус безлимита', e);
+    return false;
+  }
+}
+
+async function buyUnlimited() {
+  if (!CONFIG.API_BASE) return notify('Оплата пока не подключена.');
+  if (!tg?.openInvoice) return notify('Оплата доступна только внутри Telegram.');
+  try {
+    const { invoiceUrl } = await apiPost('/api/create-invoice', { product: 'unlimited' });
+    tg.openInvoice(invoiceUrl, async (status) => {
+      if (status === 'paid') {
+        const ok = await syncServerUnlimited();
+        notify(ok ? 'Безлимит активирован! ⭐' : 'Платёж получен — активация займёт пару секунд, обнови экран.');
+      }
+    });
+  } catch (e) {
+    console.error(e);
+    notify('Не удалось создать счёт. Попробуй позже.');
+  }
+}
+
+function refreshMonetizationUI() {
+  const show = !!CONFIG.API_BASE && !state.storage.isUnlimited;
+  dom.starsButtons.forEach(b => b.classList.toggle('hidden', !show));
+}
+dom.starsButtons.forEach(b => b.addEventListener('click', buyUnlimited));
+
+// --- Облачное сохранение: подтягиваем прогресс при старте ---
+(async function initCloudAndServer() {
+  refreshMonetizationUI();
+  const { stats, changed } = await pullCloudStats(state.storage);
+  if (stats !== state.storage) {
+    state.storage = stats;
+    persistStats(state.storage, { toCloud: !changed });
+    checkAndResetDailyLimit();
+    updateMistakesBadge();
+    if (state.currentTab === 'profile') renderProfileScreen();
+    afterLimitChange();
+  }
+  claimReferral();
+  await syncServerUnlimited();
+  refreshMonetizationUI();
+})();

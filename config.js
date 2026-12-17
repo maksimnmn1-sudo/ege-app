@@ -1,0 +1,19 @@
+// Настройки приложения. Заполни перед публикацией в Telegram.
+export const CONFIG = {
+  // Бот, к которому привязан Mini App (без @). Нужен для реферальной ссылки «Поделиться».
+  BOT_USERNAME: 'unified_state_exam_tinder_bot',
+  // Короткое имя Mini App из BotFather (/newapp). Если Mini App главный у бота — оставь пустым.
+  MINI_APP_SHORT_NAME: '',
+
+  // Адрес твоего бэкенда (см. BACKEND.md). Если пусто — оплата Stars отключена,
+  // а безлимит работает по паролю (небезопасно: пароль виден в коде).
+  API_BASE: '',
+
+  // Сколько карточек в день даёт «Поделиться» / переход по реферальной ссылке
+  SHARE_BONUS: 10,
+
+  // Разблокировка паролем. Автоматически выключается, когда задан API_BASE.
+  ALLOW_PASSWORD_UNLOCK: true
+};
+
+export const PASSWORD_UNLOCK_ENABLED = CONFIG.ALLOW_PASSWORD_UNLOCK && !CONFIG.API_BASE;
