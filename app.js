@@ -80,7 +80,6 @@ const dom = {
   promoMessage: document.getElementById('promo-message'),
   promoActiveBadge: document.getElementById('promo-active-badge')
 };
-};
 
 // --- 3. БРОНЕБОЙНАЯ ЗАЩИТА ПАМЯТИ ---
 const SWIPE_THRESHOLD = 95;
@@ -93,7 +92,10 @@ let savedStats = {
   totalSwipes: 0,
   correctAnswers: 0,
   wrongAnswers: 0,
-  mistakesArray: []
+  mistakesArray: [],
+  dailyCount: 0,
+  isUnlimited: false,
+  lastActiveDate: null
 };
 
 try {
@@ -105,7 +107,10 @@ try {
       correctAnswers: typeof parsed.correctAnswers === 'number' ? parsed.correctAnswers : 0,
       wrongAnswers: typeof parsed.wrongAnswers === 'number' ? parsed.wrongAnswers : 0,
       // Главный фикс: если массива ошибок не было в старой памяти, создаем пустой
-      mistakesArray: Array.isArray(parsed.mistakesArray) ? parsed.mistakesArray : []
+      mistakesArray: Array.isArray(parsed.mistakesArray) ? parsed.mistakesArray : [],
+      dailyCount: typeof parsed.dailyCount === 'number' ? parsed.dailyCount : 0,
+      isUnlimited: typeof parsed.isUnlimited === 'boolean' ? parsed.isUnlimited : false,
+      lastActiveDate: typeof parsed.lastActiveDate === 'string' ? parsed.lastActiveDate : null
     };
   }
 } catch (e) {
@@ -515,12 +520,12 @@ function handleWrongAnswer() {
 function handleDontKnow() {
   if (!state.hasActiveSubject || state.cards.length === 0) return;
   if (state.isAnimating || state.isExplanationMode) return;
-  state.skippedCount++;
 
   if (isDailyLimitReached()) {
     showLimitScreen();
     return;
   }
+  state.skippedCount++;
   incrementDailyCount();
 
   haptic.impact('medium');
