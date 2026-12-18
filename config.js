@@ -9,8 +9,8 @@ export const CONFIG = {
   // а безлимит работает по паролю (небезопасно: пароль виден в коде).
   API_BASE: '',
 
-  // Твой Telegram для кнопки «Написать автору» (без @)
-  AUTHOR_USERNAME: 'flameeboym',
+  // Отдельный бот поддержки (без @). Если пусто, используется BOT_USERNAME.
+  SUPPORT_BOT_USERNAME: 'ege_tinder_support_bot',
 
   // Сколько карточек в день даёт «Поделиться» / переход по реферальной ссылке
   SHARE_BONUS: 10,

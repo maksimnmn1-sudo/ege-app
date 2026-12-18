@@ -1,7 +1,7 @@
 import { SUBJECTS, getSubjectMeta, loadSubjectDatabase } from './data.js?v=4';
 import { mountMascots, setMascot, setGlobalOutfit } from './mascot.js';
 import { playSound, confetti, showToast, checkAchievements, isOutfitUnlocked, OUTFITS, ACHIEVEMENTS, applyTheme, daysUntil, pluralDays } from './extras.js';
-import { CONFIG, PASSWORD_UNLOCK_ENABLED } from './config.js';
+import { CONFIG, PASSWORD_UNLOCK_ENABLED } from './config.js?v=3';
 import { loadLocalStats, persistStats, pullCloudStats } from './storage.js?v=3';
 
 // --- 1. ИНИЦИАЛИЗАЦИЯ TELEGRAM WEB APP ---
@@ -1779,10 +1779,12 @@ $('toggle-theme')?.addEventListener('change', (e) => {
   persistStats(state.storage);
 });
 
-$('btn-author')?.addEventListener('click', () => {
-  const url = `https://t.me/${CONFIG.AUTHOR_USERNAME}`;
+$('btn-support')?.addEventListener('click', () => {
+  const bot = CONFIG.SUPPORT_BOT_USERNAME || CONFIG.BOT_USERNAME;
+  if (!bot) return notify('Бот поддержки пока не настроен.');
+  const url = `https://t.me/${bot}`;
   if (tg?.openTelegramLink) tg.openTelegramLink(url);
-  else window.open(url, '_blank');
+  else window.open(url, '_blank', 'noopener,noreferrer');
 });
 
 // ---------- слабые темы: кнопка на экране выбора тем ----------
