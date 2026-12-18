@@ -1,0 +1,231 @@
+// Хранилище: localStorage + облако Telegram (CloudStorage)
+import { SUBJECTS } from './data.js?v=4';
+
+export const STORAGE_KEY = 'ege_tinder_stats_v1';
+
+const tg = window.Telegram?.WebApp;
+const cloud = (tg?.CloudStorage && (tg.isVersionAtLeast?.('6.9') ?? false)) ? tg.CloudStorage : null;
+
+export function defaultStats() {
+  return {
+    totalSwipes: 0,
+    correctAnswers: 0,
+    wrongAnswers: 0,
+    mistakesArray: [],
+    dailyCount: 0,
+    dailyDate: null,
+    isUnlimited: false,
+    lastActiveDate: null,
+    streakDays: 0,
+    bestCombo: 0,
+    // { [subject]: { [cardId]: [streakПодряд, всегоОшибок] } }
+    cardStats: {},
+    // { [subject]: ['Задание 4|Орфоэпия', ...] }
+    topicFilters: {},
+    bonusDate: null,
+    bonusCards: 0,
+    refClaimed: false,
+    shareDate: null,
+    dailyGoal: 5,
+    goalDoneDate: null,
+    achievements: {},
+    soundOn: true,
+    theme: 'light',
+    examDate: '2027-05-28',
+    outfit: 'none',
+    examsDone: 0,
+    examBestPct: 0,
+    examDay: null,
+    updatedAt: 0
+  };
+}
+
+export function sanitizeStats(p) {
+  const d = defaultStats();
+  if (!p || typeof p !== 'object') return d;
+  const num = (v, def = 0) => (typeof v === 'number' && isFinite(v) && v >= 0 ? v : def);
+  const str = v => (typeof v === 'string' ? v : null);
+  const obj = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
+  const lastActive = str(p.lastActiveDate);
+  return {
+    totalSwipes: num(p.totalSwipes),
+    correctAnswers: num(p.correctAnswers),
+    wrongAnswers: num(p.wrongAnswers),
+    mistakesArray: Array.isArray(p.mistakesArray) ? p.mistakesArray.filter(x => typeof x === 'string') : [],
+    dailyCount: num(p.dailyCount),
+    dailyDate: str(p.dailyDate) ?? lastActive,
+    isUnlimited: p.isUnlimited === true,
+    lastActiveDate: lastActive,
+    streakDays: num(p.streakDays),
+    bestCombo: num(p.bestCombo),
+    cardStats: obj(p.cardStats),
+    topicFilters: obj(p.topicFilters),
+    bonusDate: str(p.bonusDate),
+    bonusCards: num(p.bonusCards),
+    refClaimed: p.refClaimed === true,
+    shareDate: str(p.shareDate),
+    dailyGoal: [5, 10, 15, 20].includes(p.dailyGoal) ? p.dailyGoal : 5,
+    goalDoneDate: str(p.goalDoneDate),
+    achievements: obj(p.achievements),
+    soundOn: p.soundOn !== false,
+    theme: p.theme === 'dark' ? 'dark' : 'light',
+    examDate: str(p.examDate) ?? d.examDate,
+    outfit: str(p.outfit) ?? 'none',
+    examsDone: num(p.examsDone),
+    examBestPct: num(p.examBestPct),
+    examDay: str(p.examDay),
+    updatedAt: num(p.updatedAt)
+  };
+}
+
+export function loadLocalStats() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    return raw ? sanitizeStats(JSON.parse(raw)) : defaultStats();
+  } catch (e) {
+    console.error('Ошибка чтения памяти, статистика сброшена.', e);
+    return defaultStats();
+  }
+}
+
+// ---------- облако ----------
+const CLOUD_LIMIT = 3800; // у Telegram лимит 4096 байт на значение
+
+const cloudGet = keys => new Promise(resolve => {
+  const timer = setTimeout(() => resolve({}), 4000);
+  try {
+    cloud.getItems(keys, (err, values) => {
+      clearTimeout(timer);
+      resolve(err ? {} : (values || {}));
+    });
+  } catch { clearTimeout(timer); resolve({}); }
+});
+
+const cloudSet = (key, value) => new Promise(resolve => {
+  const timer = setTimeout(() => resolve(false), 4000);
+  try {
+    cloud.setItem(key, value, err => {
+      clearTimeout(timer);
+      resolve(!err);
+    });
+  } catch { clearTimeout(timer); resolve(false); }
+});
+
+function fitCoreForCloud(stats, slot, parts) {
+  const core = { ...stats };
+  delete core.cardStats;
+  delete core.mistakesArray;
+  delete core.topicFilters;
+  core.snapshotSlot = slot;
+  core.snapshotParts = parts;
+  return JSON.stringify(core);
+}
+
+let cloudSlot = 0;
+let cloudTimer = null;
+let cloudQueue = Promise.resolve();
+function scheduleCloudPush(stats) {
+  if (!cloud) return;
+  clearTimeout(cloudTimer);
+  const snapshot = JSON.parse(JSON.stringify(stats));
+  cloudTimer = setTimeout(() => {
+    cloudQueue = cloudQueue.then(async () => {
+      const slot = 1 - cloudSlot;
+      const encoder = new TextEncoder();
+      // Base64 позволяет разделить UTF-8 по байтам без потери кириллицы.
+      const bytes = encoder.encode(JSON.stringify(snapshot));
+      const chunkSize = 2700;
+      const parts = Math.ceil(bytes.length / chunkSize);
+      for (let index = 0; index < parts; index++) {
+        const key = `snapshot_${slot}_${index}`;
+        const chunk = bytes.subarray(index * chunkSize, (index + 1) * chunkSize);
+        const data = btoa(String.fromCharCode(...chunk));
+        const value = JSON.stringify({ updatedAt: snapshot.updatedAt, data });
+        if (encoder.encode(value).length > CLOUD_LIMIT || !await cloudSet(key, value)) return;
+      }
+      const core = fitCoreForCloud(snapshot, slot, parts);
+      if (encoder.encode(core).length <= CLOUD_LIMIT && await cloudSet('stats', core)) cloudSlot = slot;
+    });
+  }, 1000);
+}
+
+// Сохранение: сразу в localStorage, с задержкой — в облако
+export function persistStats(stats, { toCloud = true, touch = true } = {}) {
+  if (touch) stats.updatedAt = Math.max(Date.now(), stats.updatedAt + 1);
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(stats));
+  } catch (e) {
+    console.error('Не удалось сохранить статистику', e);
+  }
+  if (toCloud) scheduleCloudPush(stats);
+}
+
+// Подтягиваем облако и объединяем с локальными данными (побеждает более свежее)
+export async function pullCloudStats(local) {
+  if (!cloud) return { stats: local, changed: false };
+
+  const keys = ['stats', ...SUBJECTS.map(s => `cs_${s.key}`)];
+  for (const slot of [0, 1]) {
+    keys.push(`mistakes_${slot}`, `filters_${slot}`, ...SUBJECTS.map(s => `cs_${s.key}_${slot}`));
+  }
+  const values = await cloudGet(keys);
+  if (!values.stats) return { stats: local, changed: false };
+
+  let rawCore;
+  try { rawCore = JSON.parse(values.stats); } catch { return { stats: local, changed: false }; }
+  if (!rawCore || typeof rawCore !== 'object') return { stats: local, changed: false };
+  const cloudCards = {};
+  if ((rawCore.snapshotSlot === 0 || rawCore.snapshotSlot === 1) &&
+      Number.isInteger(rawCore.snapshotParts) && rawCore.snapshotParts > 0) {
+    cloudSlot = rawCore.snapshotSlot;
+    const partKeys = Array.from({ length: rawCore.snapshotParts }, (_, i) => `snapshot_${cloudSlot}_${i}`);
+    const partValues = await cloudGet(partKeys);
+    try {
+      const decoder = new TextDecoder();
+      let json = '';
+      for (const key of partKeys) {
+        const part = JSON.parse(partValues[key]);
+        if (part.updatedAt !== rawCore.updatedAt) throw new Error('Несогласованный снимок облака');
+        const bytes = Uint8Array.from(atob(part.data), c => c.charCodeAt(0));
+        json += decoder.decode(bytes, { stream: true });
+      }
+      json += decoder.decode();
+      const snapshot = JSON.parse(json);
+      if (snapshot.updatedAt !== rawCore.updatedAt) throw new Error('Несогласованный снимок облака');
+      rawCore = snapshot;
+      Object.assign(cloudCards, snapshot.cardStats);
+    } catch { return { stats: local, changed: false }; }
+  } else if (rawCore.snapshotSlot === 0 || rawCore.snapshotSlot === 1) {
+    cloudSlot = rawCore.snapshotSlot;
+    const readField = key => {
+      const field = JSON.parse(values[`${key}_${cloudSlot}`]);
+      if (field.updatedAt !== rawCore.updatedAt) throw new Error('Несогласованный снимок облака');
+      return field.data;
+    };
+    try {
+      rawCore.mistakesArray = readField('mistakes');
+      rawCore.topicFilters = readField('filters');
+      for (const { key } of SUBJECTS) cloudCards[key] = readField(`cs_${key}`);
+    } catch { return { stats: local, changed: false }; }
+  } else {
+    for (const s of SUBJECTS) {
+      const v = values[`cs_${s.key}`];
+      if (!v) continue;
+      try { cloudCards[s.key] = JSON.parse(v); } catch { /* пропускаем битые данные */ }
+    }
+  }
+  const cloudCore = sanitizeStats(rawCore);
+
+  const cloudNewer = cloudCore.updatedAt > local.updatedAt;
+  const base = cloudNewer ? cloudCore : local;
+  const merged = {
+    ...base,
+    isUnlimited: local.isUnlimited || cloudCore.isUnlimited, // безлимит не теряем
+    bestCombo: Math.max(local.bestCombo, cloudCore.bestCombo),
+    refClaimed: local.refClaimed || cloudCore.refClaimed,
+    cardStats: cloudNewer ? cloudCards : local.cardStats
+  };
+  return { stats: sanitizeStats(merged), changed: cloudNewer };
+}
+
+export const cloudAvailable = !!cloud;

@@ -10,7 +10,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css?v=16">
-    <link rel="stylesheet" href="theme.css?v=10">
+    <link rel="stylesheet" href="theme.css?v=11">
 </head>
 <body>
 
@@ -140,7 +140,7 @@
                     </p>
                     <button class="btn-primary" id="btn-go-profile" type="button">Снять лимит в Профиле →</button>
                     <button class="btn-share" id="btn-share-limit" type="button">🎁 Пригласи друга: +10 карточек на сегодня</button>
-                    <button class="btn-stars hidden" type="button">⭐ Безлимит за Telegram Stars</button>
+                    <button class="btn-stars hidden" type="button">⭐ 30 дней за 185 Stars</button>
                 </div>
             </section>
 
@@ -258,24 +258,32 @@
                     <div class="ach-grid" id="ach-grid"></div>
                 </div>
 
-                <!-- Блок снятия дневного лимита по паролю -->
+                <!-- Доступ без ограничений и активация кода -->
                 <div class="promo-box" id="promo-box">
                     <h3 class="promo-title">Доступ без ограничений</h3>
-                    <button class="btn-stars hidden" type="button">⭐ Купить безлимит за Telegram Stars</button>
+                    <button class="btn-stars hidden" type="button">⭐ 30 дней за 185 Stars</button>
+
+                    <div class="subscription-details hidden" id="subscription-details">
+                        <p class="section-note">185 ⭐ каждые 30 дней с автоматическим продлением. Каждый код даёт 30 дней с момента активации.</p>
+                        <p id="subscription-billing" class="subscription-billing hidden"></p>
+                        <p id="subscription-codes" class="subscription-codes hidden"></p>
+                        <button class="btn-secondary" id="btn-refresh-subscription" type="button">Обновить статус оплаты</button>
+                        <button class="btn-secondary hidden" id="btn-cancel-renewal" type="button">Отменить автопродление</button>
+                    </div>
 
                     <div class="promo-active-badge hidden" id="promo-active-badge">
                         ✨ Безлимит активен — карточки доступны без ограничений
                     </div>
 
                     <div class="promo-form" id="promo-form">
-                        <p class="promo-desc">Введи пароль, чтобы навсегда отключить лимит 5 карточек в день:</p>
+                        <p class="promo-desc" id="promo-desc">Введи одноразовый код:</p>
                         <div class="promo-input-row">
                             <input
                                 type="text"
                                 id="promo-input"
                                 class="promo-input"
-                                placeholder="Введи пароль"
-                                inputmode="numeric"
+                                placeholder="Введи одноразовый код"
+                                inputmode="text"
                                 autocomplete="off"
                             >
                             <button id="btn-activate-promo" class="btn-promo" type="button">Активировать</button>
@@ -318,6 +326,6 @@
     </div>
 
     <!-- 3. Подключение логики -->
-    <script type="module" src="app.js?v=31"></script>
+    <script type="module" src="app.js?v=32"></script>
 </body>
 </html>

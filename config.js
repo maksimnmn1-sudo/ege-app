@@ -9,14 +9,19 @@ export const CONFIG = {
   // а безлимит работает по паролю (небезопасно: пароль виден в коде).
   API_BASE: '',
 
+  // Включается после развёртывания tgcloud/ на основном боте.
+  PAYMENTS_SERVERLESS: false,
+  MONTHLY_PRICE_STARS: 185,
+
   // Отдельный бот поддержки (без @). Если пусто, используется BOT_USERNAME.
   SUPPORT_BOT_USERNAME: 'ege_tinder_support_bot',
 
   // Сколько карточек в день даёт «Поделиться» / переход по реферальной ссылке
   SHARE_BONUS: 10,
 
-  // Разблокировка паролем. Автоматически выключается, когда задан API_BASE.
+  // Тестовая разблокировка для версии без бэкенда.
   ALLOW_PASSWORD_UNLOCK: true
 };
 
-export const PASSWORD_UNLOCK_ENABLED = CONFIG.ALLOW_PASSWORD_UNLOCK && !CONFIG.API_BASE;
+export const PAYMENTS_ENABLED = !!(CONFIG.PAYMENTS_SERVERLESS || CONFIG.API_BASE);
+export const PASSWORD_UNLOCK_ENABLED = CONFIG.ALLOW_PASSWORD_UNLOCK && !PAYMENTS_ENABLED;

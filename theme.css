@@ -207,6 +207,9 @@ body, html {
 .btn-secondary { color: var(--accent-color); border-color: rgba(124, 92, 255, 0.35); background: #fff; border-radius: 16px; font-weight: 800; }
 .btn-danger { background: #fff0f3; color: #d11c47; border-radius: 18px; }
 .btn-promo { background: var(--accent-color); color: #fff; border-radius: 14px; }
+.subscription-details { display: grid; gap: 8px; margin: 10px 0; }
+.subscription-billing { color: var(--text-color); font-weight: 800; font-size: 13px; }
+.subscription-codes { white-space: pre-line; font-size: 13px; font-weight: 800; color: var(--text-color); user-select: text; overflow-wrap: anywhere; }
 
 /* --- Нижнее меню --- */
 :root { --tab-bar-space: calc(72px + env(safe-area-inset-bottom, 0px)); }

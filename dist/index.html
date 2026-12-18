@@ -1,0 +1,331 @@
+﻿<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>ЕГЭ Тиндер — Свайп-тренажёр</title>
+    <!-- Подключение официального SDK Telegram WebApp -->
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <script>try{var __s=JSON.parse(localStorage.getItem('ege_tinder_stats_v1')||'{}');if(__s.theme==='dark')document.documentElement.setAttribute('data-theme','dark');}catch(e){}</script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css?v=16">
+    <link rel="stylesheet" href="theme.css?v=11">
+</head>
+<body>
+
+    <!-- 1. Стартовый экран выбора предмета -->
+    <div id="start-screen" class="start-screen">
+        <div class="start-content">
+            <div class="start-hero">
+                <div class="speech-bubble">Привет! Я Пушистик 👋<br>Поможем сдать ЕГЭ?</div>
+                <div class="mascot mascot-lg pf-bob" data-mascot="idle"></div>
+            </div>
+            <h1>ЕГЭ Тиндер</h1>
+            <div class="exam-badge hidden" id="exam-badge"></div>
+            <div class="mode-switch">
+                <button class="mode-btn active" data-mode="train" type="button">🔥 Тренировка</button>
+                <button class="mode-btn" data-mode="exam" type="button">📝 Мини-экзамен</button>
+            </div>
+            <p id="mode-hint">Выбери предмет для тренировки:</p>
+            <div class="start-streak-badge hidden" id="start-streak-badge"></div>
+            <div class="subject-buttons">
+                <button class="subject-btn" data-subject="russian">Русский язык</button>
+                <button class="subject-btn" data-subject="social">Обществознание</button>
+                <button class="subject-btn" data-subject="math_profile">Математика (Профиль)</button>
+                <button class="subject-btn" data-subject="math_basic">Математика (База)</button>
+                <button class="subject-btn" data-subject="history">История</button>
+                <button class="subject-btn" data-subject="biology">Биология</button>
+                <button class="subject-btn" data-subject="informatics">Информатика</button>
+                <button class="subject-btn" data-subject="english">Английский язык</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 1.1 Выбор тем (фильтр по заданиям) -->
+    <div id="topic-screen" class="start-screen topic-screen hidden">
+        <div class="start-content topic-content">
+            <h2 id="topic-title" class="topic-title">Предмет</h2>
+            <p>Выбери задания / темы для тренировки:</p>
+            <div class="topic-chips" id="topic-chips"></div>
+            <button class="btn-weak" id="btn-topic-weak" type="button">🎯 Только слабые темы</button>
+            <button class="btn-primary" id="btn-topic-start" type="button">Начать</button>
+            <button class="btn-secondary" id="btn-topic-back" type="button">← К предметам</button>
+        </div>
+    </div>
+
+    <!-- 2. Основной интерфейс приложения -->
+    <div class="app-container">
+        <div id="tab-swipes" class="tab-view active">
+
+            <!-- ЭКРАН 1: ЗАДАНИЯ (СВАЙПЫ) -->
+            <header class="header">
+                <div class="header-top">
+                    <button class="btn-change-subject" id="btn-change-subject" type="button" title="Сменить предмет">
+                        <span class="switch-arrow">‹</span>
+                        <span class="switch-label" id="header-subject-name">Предмет</span>
+                    </button>
+                    <div class="header-badges">
+                        <span class="exam-timer hidden" id="exam-timer">⏱ 5:00</span>
+                        <span class="combo-badge hidden" id="header-combo" title="Комбо правильных ответов">⚡ x2</span>
+                        <span class="streak-badge" id="header-streak" title="Серия дней подряд">🔥 <b id="header-streak-count">0</b></span>
+                    </div>
+                </div>
+                <div class="progress-bar">
+                    <div class="progress-fill" id="progress-fill"></div>
+                </div>
+                <div class="stats">
+                    <span class="stat-item">Карточка: <b id="counter-current">1</b>/<span id="counter-total">0</span></span>
+                    <span class="stat-item stat-correct">Верно: <b id="score-correct">0</b></span>
+                    <span class="stat-item stat-wrong">Ошибки: <b id="score-wrong">0</b></span>
+                </div>
+            </header>
+
+            <!-- Игровая зона -->
+            <main class="play-area">
+                <!-- Всплывающее уведомление о комбо -->
+                <div class="combo-toast hidden" id="combo-toast"></div>
+
+                <!-- Боковые индикаторы выбора букв/вариантов -->
+                <div class="mascot mascot-react hidden" id="mascot-react"></div>
+                <div class="choice-badge choice-left" id="badge-left">А</div>
+                <div class="choice-badge choice-right" id="badge-right">О</div>
+
+                <!-- Стек карточек (ВОЗВРАЩЕНА ВЕРСТКА КАРТОЧКИ) -->
+                <div class="card-stack" id="tinder-cards-container">
+                    <!-- Фоновая декоративная карточка для эффекта глубины -->
+                    <div class="card-Back"></div>
+
+                    <!-- Основная интерактивная карточка -->
+                    <div class="card" id="active-card">
+
+                        <!-- Лицевая сторона (вопрос) -->
+                        <div class="card-face card-front" id="card-front">
+                            <span class="topic-tag" id="card-topic">Орфография • Задание 9</span>
+                            <h1 class="word-title" id="card-word">заг..рать</h1>
+                            <p class="tap-hint">👆 Тапни по карточке, если не знаешь ответ</p>
+                        </div>
+
+                        <!-- Оверлей разбора (показывается при ошибке или нажатии "Не знаю") -->
+                        <div class="card-explanation hidden" id="card-explanation">
+                        <div class="mascot mascot-explain" id="mascot-explain"></div>
+                        <div class="status-pill" id="explanation-status">Ошибка</div>
+
+                        <div class="explanation-scroll-area" id="explanation-scroll-area">
+                            <h2 class="full-word" id="explanation-word">загОрать</h2>
+                            <div class="correct-answer-box hidden" id="explanation-answer-box">
+                                <span class="answer-label">Правильный ответ:</span>
+                                <b class="answer-value" id="explanation-answer-text"></b>
+                            </div>
+                            <div class="rule-box">
+                                <p id="explanation-rule">Текст правила...</p>
+                            </div>
+                        </div>
+
+                        <button class="btn-primary btn-next-pinned" id="btn-next" type="button">Понятно →</button>
+                    </div>
+
+                    </div>
+                </div>
+            </main>
+
+            <!-- Заглушка дневного лимита (показывается после 5 карточек в день) -->
+            <section class="limit-screen hidden" id="limit-screen">
+                <div class="limit-card">
+                    <div class="mascot mascot-md pf-bob" data-mascot="sleepy"></div>
+                    <h2>Дневной лимит исчерпан</h2>
+                    <p class="limit-subtitle">
+                        Ты уже прошёл <b>5 карточек</b> на сегодня.<br>
+                        Новые задания откроются завтра — возвращайся за новой порцией практики!
+                    </p>
+                    <button class="btn-primary" id="btn-go-profile" type="button">Снять лимит в Профиле →</button>
+                    <button class="btn-share" id="btn-share-limit" type="button">🎁 Пригласи друга: +10 карточек на сегодня</button>
+                    <button class="btn-stars hidden" type="button">⭐ 30 дней за 185 Stars</button>
+                </div>
+            </section>
+
+            <!-- Экран завершения серии -->
+            <section class="finish-screen hidden" id="finish-screen">
+                <div class="finish-card">
+                    <div class="mascot mascot-md pf-bob" id="mascot-finish" data-mascot="happy"></div>
+                    <h2 id="finish-title">Серия завершена! 🎉</h2>
+                    <p class="finish-subtitle" id="finish-subtitle">Ты прошёл 5 карточек. Вот твой результат:</p>
+                    <div class="finish-stats-grid">
+                        <div class="finish-stat-box correct">
+                            <span class="stat-value" id="final-correct">0</span>
+                            <span class="stat-label">Верно</span>
+                        </div>
+                        <div class="finish-stat-box wrong">
+                            <span class="stat-value" id="final-wrong">0</span>
+                            <span class="stat-label">Ошибок</span>
+                        </div>
+                        <div class="finish-stat-box skipped">
+                            <span class="stat-value" id="final-skipped">0</span>
+                            <span class="stat-label">Подсмотрено</span>
+                        </div>
+                    </div>
+                    <div class="finish-actions">
+                        <button class="btn-primary" id="btn-restart" type="button">Следующие 5 карточек</button>
+                        <button class="btn-secondary" id="btn-finish-menu" type="button">Сменить предмет</button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Нижняя панель быстрых кнопок (дублирует свайпы для удобства) -->
+            <footer class="footer-controls" id="footer-controls">
+                <button class="control-btn btn-left" id="btn-swipe-left" type="button">
+                    ← <span id="btn-text-left">А</span>
+                </button>
+                <button class="control-btn btn-idk" id="btn-idk" type="button">
+                    Не знаю
+                </button>
+                <button class="control-btn btn-right" id="btn-swipe-right" type="button">
+                    <span id="btn-text-right">О</span> →
+                </button>
+            </footer>
+        </div>
+
+        <!-- ЭКРАН 2: ОШИБКИ (МЭТЧИ) -->
+        <div id="tab-mistakes" class="tab-view hidden">
+            <div class="mistakes-top">
+                <h2 class="screen-title">Мои ошибки 🧠</h2>
+                <p class="screen-subtitle">Все предметы • Нажми на карточку, чтобы увидеть правило</p>
+                <button class="btn-primary btn-practice-mistakes hidden" id="btn-practice-mistakes" type="button">
+                    🔥 Прорешать ошибки свайпами
+                </button>
+            </div>
+            <div id="mistakes-list" class="mistakes-list"></div>
+        </div>
+
+        <!-- ЭКРАН 3: ПРОФИЛЬ -->
+        <div id="tab-profile" class="tab-view hidden">
+            <div class="profile-card">
+                <div class="profile-avatar mascot mascot-profile" data-mascot="happy" data-legs="false"></div>
+                <h2 id="profile-name" class="profile-name">Ученик ЕГЭ</h2>
+                <p class="profile-status" id="prof-daily-status">Сегодня пройдено: 0 / 5 карточек</p>
+
+                <div class="goal-box">
+                    <div class="goal-head"><b>🎯 Цель на день</b><span id="goal-text">Сегодня: 0 / 5</span></div>
+                    <div class="goal-bar"><i id="goal-fill"></i></div>
+                    <div class="goal-btns">
+                        <button class="goal-btn" data-goal="5" type="button">5</button>
+                        <button class="goal-btn" data-goal="10" type="button">10</button>
+                        <button class="goal-btn" data-goal="15" type="button">15</button>
+                        <button class="goal-btn" data-goal="20" type="button">20</button>
+                    </div>
+                </div>
+
+                <div class="profile-stats-grid">
+                    <div class="profile-stat-box">
+                        <span class="stat-value" id="prof-total">0</span>
+                        <span class="stat-label">Решено карточек</span>
+                    </div>
+                    <div class="profile-stat-box">
+                        <span class="stat-value" id="prof-winrate">0%</span>
+                        <span class="stat-label">Винрейт (Точность)</span>
+                    </div>
+                    <div class="profile-stat-box">
+                        <span class="stat-value streak-value" id="prof-streak">🔥 0</span>
+                        <span class="stat-label" id="prof-streak-label">Дней подряд</span>
+                    </div>
+                    <div class="profile-stat-box">
+                        <span class="stat-value combo-value" id="prof-best-combo">⚡ x0</span>
+                        <span class="stat-label">Лучшее комбо</span>
+                    </div>
+                </div>
+
+                <div class="section-box">
+                    <div class="section-title">⏳ Экзамен</div>
+                    <div class="countdown-row">
+                        <span id="exam-countdown-text">До экзамена</span>
+                        <input type="date" id="exam-date-input" class="date-input">
+                    </div>
+                    <p class="section-note">Дата примерная — поставь свою.</p>
+                </div>
+
+                <div class="section-box">
+                    <div class="section-title">📉 Что подтянуть</div>
+                    <div id="weak-list" class="weak-list"></div>
+                </div>
+
+                <div class="section-box">
+                    <div class="section-title">👕 Наряд Пушистика</div>
+                    <div class="outfit-row" id="outfit-row"></div>
+                </div>
+
+                <div class="section-box">
+                    <div class="section-title">🏅 Достижения <span id="ach-count" class="ach-count">0 / 0</span></div>
+                    <div class="ach-grid" id="ach-grid"></div>
+                </div>
+
+                <!-- Доступ без ограничений и активация кода -->
+                <div class="promo-box" id="promo-box">
+                    <h3 class="promo-title">Доступ без ограничений</h3>
+                    <button class="btn-stars hidden" type="button">⭐ 30 дней за 185 Stars</button>
+
+                    <div class="subscription-details hidden" id="subscription-details">
+                        <p class="section-note">185 ⭐ каждые 30 дней с автоматическим продлением. Каждый код даёт 30 дней с момента активации.</p>
+                        <p id="subscription-billing" class="subscription-billing hidden"></p>
+                        <p id="subscription-codes" class="subscription-codes hidden"></p>
+                        <button class="btn-secondary" id="btn-refresh-subscription" type="button">Обновить статус оплаты</button>
+                        <button class="btn-secondary hidden" id="btn-cancel-renewal" type="button">Отменить автопродление</button>
+                    </div>
+
+                    <div class="promo-active-badge hidden" id="promo-active-badge">
+                        ✨ Безлимит активен — карточки доступны без ограничений
+                    </div>
+
+                    <div class="promo-form" id="promo-form">
+                        <p class="promo-desc" id="promo-desc">Введи одноразовый код:</p>
+                        <div class="promo-input-row">
+                            <input
+                                type="text"
+                                id="promo-input"
+                                class="promo-input"
+                                placeholder="Введи одноразовый код"
+                                inputmode="text"
+                                autocomplete="off"
+                            >
+                            <button id="btn-activate-promo" class="btn-promo" type="button">Активировать</button>
+                        </div>
+                    </div>
+
+                    <p class="promo-message hidden" id="promo-message"></p>
+                </div>
+
+                <button id="btn-share" class="btn-share" type="button">🎁 Пригласи друга: +10 карточек на сегодня</button>
+
+                <div class="section-box settings">
+                    <label class="switch-row"><span>🔊 Звуки</span><input type="checkbox" id="toggle-sound"><i class="switch"></i></label>
+                    <label class="switch-row"><span>🌙 Тёмная тема</span><input type="checkbox" id="toggle-theme"><i class="switch"></i></label>
+                </div>
+
+                <button id="btn-support" class="btn-secondary btn-author" type="button">💬 Написать в поддержку</button>
+
+                <button id="btn-reset-progress" class="btn-danger" type="button">
+                    🗑 Сбросить прогресс
+                </button>
+            </div>
+        </div>
+
+        <!-- НИЖНЯЯ НАВИГАЦИЯ (TabBar — теперь видна всегда) -->
+        <nav class="tab-bar" aria-label="Основное меню">
+            <button class="tab-btn active" data-tab="swipes" type="button" aria-current="page">
+                <span class="tab-icon" aria-hidden="true">🔥</span>
+                <span class="tab-label">Задания</span>
+            </button>
+            <button class="tab-btn" data-tab="mistakes" type="button">
+                <span class="tab-icon" aria-hidden="true">💔</span>
+                <span class="tab-label">Ошибки <b id="mistakes-badge" class="tab-badge hidden">0</b></span>
+            </button>
+            <button class="tab-btn" data-tab="profile" type="button">
+                <span class="tab-icon tab-mascot mascot" data-mascot="happy" data-legs="false" aria-hidden="true"></span>
+                <span class="tab-label">Профиль</span>
+            </button>
+        </nav>
+    </div>
+
+    <!-- 3. Подключение логики -->
+    <script type="module" src="app.js?v=32"></script>
+</body>
+</html>

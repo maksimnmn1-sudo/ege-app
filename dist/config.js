@@ -1,0 +1,27 @@
+// Настройки приложения. Заполни перед публикацией в Telegram.
+export const CONFIG = {
+  // Бот, к которому привязан Mini App (без @). Нужен для реферальной ссылки «Поделиться».
+  BOT_USERNAME: 'unified_state_exam_tinder_bot',
+  // Короткое имя Mini App из BotFather (/newapp). Если Mini App главный у бота — оставь пустым.
+  MINI_APP_SHORT_NAME: '',
+
+  // Адрес твоего бэкенда (см. BACKEND.md). Если пусто — оплата Stars отключена,
+  // а безлимит работает по паролю (небезопасно: пароль виден в коде).
+  API_BASE: '',
+
+  // Включается после развёртывания tgcloud/ на основном боте.
+  PAYMENTS_SERVERLESS: true,
+  MONTHLY_PRICE_STARS: 185,
+
+  // Отдельный бот поддержки (без @). Если пусто, используется BOT_USERNAME.
+  SUPPORT_BOT_USERNAME: 'ege_tinder_support_bot',
+
+  // Сколько карточек в день даёт «Поделиться» / переход по реферальной ссылке
+  SHARE_BONUS: 10,
+
+  // Тестовая разблокировка для версии без бэкенда.
+  ALLOW_PASSWORD_UNLOCK: false
+};
+
+export const PAYMENTS_ENABLED = !!(CONFIG.PAYMENTS_SERVERLESS || CONFIG.API_BASE);
+export const PASSWORD_UNLOCK_ENABLED = CONFIG.ALLOW_PASSWORD_UNLOCK && !PAYMENTS_ENABLED;

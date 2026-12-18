@@ -1,8 +1,8 @@
 // Service worker: офлайн-режим. Сначала сеть (чтобы обновления доходили сразу), при её отсутствии — кэш.
-const CACHE = 'ege-tinder-v10';
+const CACHE = 'ege-tinder-v11';
 const CORE = [
-  './', './index.html', './style.css?v=16', './theme.css?v=10',
-  './app.js?v=31', './data.js?v=4', './storage.js?v=3', './mascot.js', './extras.js', './config.js?v=3',
+  './', './index.html', './style.css?v=16', './theme.css?v=11',
+  './app.js?v=32', './data.js?v=4', './storage.js?v=3', './mascot.js', './extras.js', './config.js?v=4',
   './db/data_russian_language.js?v=3', './db/data_social_studies.js?v=3',
   './db/data_math_profile.js?v=3', './db/data_math_basic.js?v=3', './db/data_history.js?v=3',
   './db/data_biology.js?v=3', './db/data_informatics.js?v=3', './db/data_english.js?v=3'

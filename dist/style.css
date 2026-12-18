@@ -1,0 +1,1313 @@
+:root {
+  --bg-color: var(--tg-theme-bg-color, #0f172a);
+  --secondary-bg: var(--tg-theme-secondary-bg-color, #1e293b);
+  --text-color: var(--tg-theme-text-color, #f8fafc);
+  --hint-color: var(--tg-theme-hint-color, #94a3b8);
+  --accent-color: var(--tg-theme-button-color, #3b82f6);
+  --accent-text: var(--tg-theme-button-text-color, #ffffff);
+
+  --color-success: #10b981;
+  --color-error: #ef4444;
+  --color-warning: #f59e0b;
+  --card-radius: 24px;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body, html {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: var(--bg-color);
+  color: var(--text-color);
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+}
+
+.app-container {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  width: 100%;
+  max-width: 480px;
+  height: 100dvh;
+  margin: 0 auto;
+  padding: 16px;
+  position: relative;
+}
+
+/* Шапка и прогресс-бар */
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  z-index: 10;
+}
+
+.progress-bar {
+  width: 100%;
+  height: 6px;
+  background-color: var(--secondary-bg);
+  border-radius: 99px;
+  overflow: hidden;
+}
+
+.progress-fill {
+  height: 100%;
+  width: 0%;
+  background-color: var(--accent-color);
+  transition: width 0.3s ease;
+}
+
+.stats {
+  display: flex;
+  justify-content: space-between;
+  font-size: 14px;
+  color: var(--hint-color);
+}
+
+.stat-correct b { color: var(--color-success); }
+.stat-wrong b { color: var(--color-error); }
+
+/* Игровая область */
+.play-area {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  perspective: 1000px;
+  margin: 16px 0;
+}
+
+/* Боковые индикаторы букв (лево / право) */
+.choice-badge {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%) scale(0.9);
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background-color: var(--secondary-bg);
+  border: 2px solid rgba(255, 255, 255, 0.12);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24px;
+  font-weight: 800;
+  color: var(--text-color);
+  z-index: 20;
+  pointer-events: none;
+  transition: transform 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.25);
+}
+
+.choice-left { left: -4px; }
+.choice-right { right: -4px; }
+
+.choice-badge.active {
+  background-color: var(--accent-color);
+  border-color: #ffffff;
+  color: var(--accent-text);
+}
+
+/* Стек карточек */
+.card-stack {
+  position: relative;
+  width: 100%;
+  max-width: 340px;
+  height: 400px;
+}
+
+.card-Back {
+  position: absolute;
+  inset: 0;
+  background-color: var(--secondary-bg);
+  border-radius: var(--card-radius);
+  transform: scale(0.93) translateY(18px);
+  opacity: 0.5;
+  z-index: 1;
+  border: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+/* Главная карточка */
+.card {
+  position: absolute;
+  inset: 0;
+  background-color: var(--secondary-bg);
+  border-radius: var(--card-radius);
+  padding: 28px 24px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+  text-align: center;
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.35);
+  border: 2px solid rgba(255, 255, 255, 0.08);
+  z-index: 5;
+  touch-action: none; /* Критично для плавных свайпов без скролла страницы */
+  cursor: grab;
+  will-change: transform;
+}
+
+.card:active {
+  cursor: grabbing;
+}
+
+/* Состояния обратной связи */
+.card.state-correct {
+  border-color: var(--color-success);
+  background: linear-gradient(160deg, var(--secondary-bg) 40%, rgba(16, 185, 129, 0.28) 100%);
+  box-shadow: 0 0 30px rgba(16, 185, 129, 0.35);
+}
+
+.card.state-wrong {
+  border-color: var(--color-error);
+  background: linear-gradient(160deg, var(--secondary-bg) 40%, rgba(239, 68, 68, 0.28) 100%);
+  box-shadow: 0 0 30px rgba(239, 68, 68, 0.35);
+}
+
+.card.state-info {
+  border-color: var(--color-warning);
+  background: linear-gradient(160deg, var(--secondary-bg) 40%, rgba(245, 158, 11, 0.22) 100%);
+}
+
+/* Анимация тряски при ошибке */
+@keyframes shakeError {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-12px) rotate(-3deg); }
+  40% { transform: translateX(12px) rotate(3deg); }
+  60% { transform: translateX(-8px) rotate(-1deg); }
+  80% { transform: translateX(8px) rotate(1deg); }
+}
+
+.card.shake {
+  animation: shakeError 0.45s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+/* Лицевая часть карточки */
+.card-front {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.topic-tag {
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  padding: 6px 14px;
+  border-radius: 99px;
+  background-color: rgba(255, 255, 255, 0.07);
+  color: var(--hint-color);
+}
+
+.word-title {
+  font-size: 38px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  line-height: 1.2;
+  margin: auto 0;
+  word-break: break-word;
+}
+
+.missing-dots {
+  color: var(--accent-color);
+  border-bottom: 3px dashed var(--accent-color);
+  padding: 0 4px;
+}
+
+.tap-hint {
+  font-size: 13px;
+  color: var(--hint-color);
+  opacity: 0.85;
+}
+
+/* Оверлей объяснения и правила */
+.card-explanation {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+  animation: fadeIn 0.22s ease forwards;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: scale(0.95); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+.status-pill {
+  font-size: 13px;
+  font-weight: 700;
+  padding: 6px 16px;
+  border-radius: 99px;
+  text-transform: uppercase;
+}
+
+.status-pill.wrong {
+  background-color: rgba(239, 68, 68, 0.2);
+  color: #fca5a5;
+}
+
+.status-pill.info {
+  background-color: rgba(245, 158, 11, 0.2);
+  color: #fcd34d;
+}
+
+.full-word {
+  font-size: 32px;
+  font-weight: 800;
+  margin: 8px 0;
+}
+
+.highlight-letter {
+  color: var(--color-success);
+  text-decoration: underline;
+  text-underline-offset: 6px;
+}
+
+.rule-box {
+  background-color: rgba(0, 0, 0, 0.22);
+  padding: 16px;
+  border-radius: 16px;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--text-color);
+  width: 100%;
+  max-height: 180px;
+  overflow-y: auto;
+  text-align: left;
+}
+
+/* Кнопки */
+.btn-primary {
+  width: 100%;
+  padding: 14px 20px;
+  border: none;
+  border-radius: 14px;
+  background-color: var(--accent-color);
+  color: var(--accent-text);
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.1s ease, opacity 0.2s ease;
+}
+
+.btn-primary:active {
+  transform: scale(0.97);
+}
+
+/* Нижняя панель кнопок */
+.footer-controls {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+  z-index: 10;
+}
+
+.control-btn {
+  flex: 1;
+  padding: 14px 12px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background-color: var(--secondary-bg);
+  color: var(--text-color);
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.1s ease, background-color 0.15s ease;
+}
+
+.control-btn:active {
+  transform: scale(0.95);
+}
+
+.btn-idk {
+  flex: 1.2;
+  font-size: 14px;
+  color: var(--hint-color);
+  font-weight: 600;
+}
+
+/* Финальный экран */
+.finish-screen {
+  position: absolute;
+  inset: 0;
+  background-color: var(--bg-color);
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.finish-card {
+  background-color: var(--secondary-bg);
+  width: 100%;
+  padding: 28px 24px;
+  border-radius: var(--card-radius);
+  text-align: center;
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.4);
+}
+
+.finish-subtitle {
+  color: var(--hint-color);
+  font-size: 14px;
+  margin-top: 8px;
+  margin-bottom: 24px;
+}
+
+.finish-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-bottom: 24px;
+}
+
+.finish-stat-box {
+  background-color: rgba(0, 0, 0, 0.2);
+  padding: 14px 8px;
+  border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.stat-value {
+  font-size: 24px;
+  font-weight: 800;
+}
+
+.finish-stat-box.correct .stat-value { color: var(--color-success); }
+.finish-stat-box.wrong .stat-value { color: var(--color-error); }
+.finish-stat-box.skipped .stat-value { color: var(--color-warning); }
+
+.stat-label {
+  font-size: 12px;
+  color: var(--hint-color);
+}
+
+.hidden {
+  display: none !important;
+}
+/* --- РОУТИНГ И АНИМАЦИЯ ТАБОВ --- */
+.app-container {
+  padding-bottom: 78px; /* Отступ снизу под фиксированный TabBar */
+}
+
+.tab-view {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  width: 100%;
+  height: 100%;
+  animation: tabFadeIn 0.25s ease-out forwards;
+}
+
+@keyframes tabFadeIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* --- НИЖНЯЯ ПАНЕЛЬ НАВИГАЦИИ (TabBar) --- */
+.tab-bar {
+  position: fixed;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 100%;
+  max-width: 480px;
+  height: 64px;
+  background-color: var(--secondary-bg);
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  justify-content: space-around;
+  align-items: center;
+  z-index: 100;
+}
+
+.tab-btn {
+  flex: 1;
+  height: 100%;
+  background: none;
+  border: none;
+  color: var(--hint-color);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color 0.2s ease, transform 0.1s ease;
+}
+
+.tab-btn.active {
+  color: var(--accent-color);
+}
+
+.tab-btn:active {
+  transform: scale(0.94);
+}
+
+.tab-icon {
+  font-size: 18px;
+}
+
+.tab-badge {
+  background-color: var(--color-error);
+  color: #fff;
+  font-size: 10px;
+  padding: 2px 6px;
+  border-radius: 99px;
+  margin-left: 4px;
+}
+
+/* Уменьшенный шрифт для длинных подписей ("Верно"/"Неверно") в бейджах */
+.choice-badge.binary-mode {
+  width: auto;
+  min-width: 72px;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 12px;
+  font-size: 13px;
+}
+
+/* --- ЭКРАН ОШИБОК --- */
+.screen-title {
+  font-size: 22px;
+  font-weight: 800;
+  margin-bottom: 4px;
+}
+
+.screen-subtitle {
+  font-size: 13px;
+  color: var(--hint-color);
+  margin-bottom: 16px;
+}
+
+.mistakes-list {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-bottom: 16px;
+}
+
+.mistake-item {
+  background-color: var(--secondary-bg);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 16px;
+  padding: 16px;
+  cursor: pointer;
+  transition: border-color 0.2s ease;
+}
+
+.mistake-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.mistake-word {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.mistake-theme {
+  font-size: 12px;
+  color: var(--hint-color);
+  margin-top: 2px;
+}
+
+.btn-learned {
+  background-color: rgba(16, 185, 129, 0.15);
+  color: var(--color-success);
+  border: 1px solid var(--color-success);
+  padding: 8px 12px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.mistake-explanation {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--text-color);
+}
+
+.empty-state {
+  margin: auto;
+  text-align: center;
+  color: var(--hint-color);
+  font-size: 15px;
+}
+
+/* --- ЭКРАН ПРОФИЛЯ --- */
+.profile-card {
+  background-color: var(--secondary-bg);
+  border-radius: var(--card-radius);
+  padding: 28px 20px;
+  text-align: center;
+  margin: auto 0;
+}
+
+.profile-avatar {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  background-color: rgba(59, 130, 246, 0.15);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 36px;
+  margin: 0 auto 12px;
+}
+
+.profile-name {
+  font-size: 22px;
+  font-weight: 800;
+}
+
+.profile-status {
+  font-size: 13px;
+  color: var(--hint-color);
+  margin-bottom: 24px;
+}
+
+.profile-stats-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-bottom: 24px;
+}
+
+.profile-stat-box {
+  background-color: rgba(0, 0, 0, 0.2);
+  padding: 16px 12px;
+  border-radius: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.btn-danger {
+  width: 100%;
+  padding: 14px;
+  border-radius: 14px;
+  border: 1px solid var(--color-error);
+  background-color: rgba(239, 68, 68, 0.12);
+  color: #fca5a5;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* ВСТАВИТЬ В САМЫЙ КОНЕЦ ФАЙЛА style.css */
+/* ЗАМЕНИТЬ КОНЕЦ ФАЙЛА style.css (начиная с .start-screen) НА ЭТОТ КОД: */
+.tab-bar {
+  z-index: 1100; /* Всегда поверх стартового экрана */
+}
+
+.word-title.long-text {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.choice-badge.long-option {
+  width: auto;
+  min-width: 64px;
+  max-width: 130px;
+  height: auto;
+  min-height: 40px;
+  padding: 6px 12px;
+  border-radius: 14px;
+  font-size: 13px;
+  text-align: center;
+}
+
+/* ВСТАВИТЬ В САМЫЙ КОНЕЦ ФАЙЛА style.css */
+.tab-bar {
+  z-index: 1100; /* TabBar всегда поверх всего */
+}
+
+.footer-controls {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+  position: relative;
+  z-index: 1050; /* Кнопки свайпов всегда активны */
+}
+
+.word-title.long-text {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.choice-badge.long-option {
+  width: auto;
+  min-width: 64px;
+  max-width: 130px;
+  height: auto;
+  min-height: 40px;
+  padding: 6px 12px;
+  border-radius: 14px;
+  font-size: 13px;
+  text-align: center;
+}
+
+.start-screen {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 64px; /* Оставляем ровно 64px снизу, чтобы TabBar был кликабельным всегда */
+  background-color: var(--tg-theme-bg-color, #ffffff);
+  color: var(--tg-theme-text-color, #000000);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  z-index: 1000;
+  transition: opacity 0.3s ease;
+}
+
+.start-screen.hidden {
+  display: none !important;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.start-content {
+  text-align: center;
+  padding: 20px;
+  width: 100%;
+  max-width: 360px;
+}
+
+.subject-buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 24px;
+}
+
+.subject-btn {
+  background-color: var(--tg-theme-button-color, #2481cc);
+  color: var(--tg-theme-button-text-color, #ffffff);
+  border: none;
+  border-radius: 12px;
+  padding: 16px 20px;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.1s ease, opacity 0.2s ease;
+}
+
+.subject-btn:active {
+  transform: scale(0.97);
+}
+
+/* === ТОЧЕЧНЫЕ ИСПРАВЛЕНИЯ: ВЕРСТКА, ОШИБКА, ЛИМИТЫ === */
+
+/* 1. Адаптация высоты под 100dvh и нижнюю панель с учетом safe-area */
+.app-container {
+  height: 100vh;
+  height: 100dvh;
+  padding: 12px 16px calc(64px + env(safe-area-inset-bottom, 0px) + 12px);
+  overflow: hidden;
+}
+
+.tab-view {
+  position: relative;
+  min-height: 0;
+}
+
+#tab-swipes {
+  gap: 10px;
+}
+
+.header {
+  flex-shrink: 0;
+  gap: 8px;
+}
+
+.play-area {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 4px 0;
+}
+
+.card-stack {
+  height: 100%;
+  max-height: 450px;
+  min-height: 220px;
+  max-width: 360px;
+}
+
+.card {
+  padding: 20px 18px;
+  overflow: hidden; /* Контент никогда не вылезает за красную/белую рамку */
+}
+
+.card-front {
+  min-height: 0;
+  gap: 10px;
+}
+
+/* 2. Скрываем боковые плашки в покое и на экране ошибки; показываем только при свайпе */
+.choice-badge {
+  opacity: 0;
+  visibility: hidden;
+  width: auto;
+  min-width: 52px;
+  max-width: 150px;
+  height: auto;
+  min-height: 44px;
+  padding: 8px 14px;
+  border-radius: 99px;
+  font-size: 18px;
+  z-index: 30;
+  transition: opacity 0.15s ease, transform 0.15s ease, background-color 0.15s ease;
+  word-break: break-word;
+  line-height: 1.15;
+  text-align: center;
+}
+
+.choice-badge.visible {
+  opacity: 1;
+  visibility: visible;
+}
+
+.choice-badge.binary-mode,
+.choice-badge.long-option {
+  font-size: 13px;
+  border-radius: 14px;
+  padding: 8px 12px;
+}
+
+.choice-left { left: 4px; }
+.choice-right { right: 4px; }
+
+/* 3. Динамический размер шрифта вопроса на лицевой стороне */
+.word-title {
+  font-size: 32px;
+  line-height: 1.25;
+  max-height: 100%;
+  overflow-y: auto;
+}
+
+.word-title.medium-text {
+  font-size: 21px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.word-title.long-text {
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.45;
+  text-align: left;
+}
+
+/* 4. Экран ошибки: единый скролл решения и закрепленная кнопка «Понятно →» */
+.card-explanation {
+  min-height: 0;
+  justify-content: flex-start;
+  gap: 10px;
+  touch-action: pan-y;
+}
+
+.status-pill {
+  flex-shrink: 0;
+}
+
+.explanation-scroll-area {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 2px 4px 6px;
+}
+
+.full-word {
+  width: 100%;
+  font-size: 28px;
+  line-height: 1.25;
+  margin: 0;
+  text-align: center;
+  word-break: break-word;
+}
+
+.full-word.long-text {
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.4;
+  text-align: left;
+}
+
+.correct-answer-box {
+  width: 100%;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background-color: rgba(16, 185, 129, 0.14);
+  border: 1px solid rgba(16, 185, 129, 0.35);
+  text-align: left;
+  font-size: 15px;
+  line-height: 1.35;
+}
+
+.correct-answer-box .answer-label {
+  color: var(--hint-color);
+  font-size: 13px;
+  margin-right: 6px;
+}
+
+.correct-answer-box .answer-value {
+  color: var(--color-success);
+  font-weight: 800;
+}
+
+.rule-box {
+  max-height: none; /* Убираем сжатие в узкую полоску */
+  overflow-y: visible;
+  padding: 12px 14px;
+  font-size: 14px;
+  line-height: 1.5;
+  background-color: rgba(128, 128, 128, 0.12);
+}
+
+.btn-next-pinned {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+/* 5. Нижние кнопки действий и TabBar */
+.footer-controls {
+  flex-shrink: 0;
+  gap: 8px;
+  z-index: 15;
+}
+
+.control-btn {
+  min-width: 0;
+  min-height: 46px;
+  padding: 10px 8px;
+  font-size: 14px;
+  line-height: 1.2;
+  word-break: break-word;
+}
+
+.btn-idk {
+  flex: 0.85;
+  white-space: nowrap;
+}
+
+.tab-bar {
+  height: calc(64px + env(safe-area-inset-bottom, 0px));
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  z-index: 1100;
+}
+
+.start-screen {
+  bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+}
+
+/* 6. Заглушка дневного лимита */
+.limit-screen {
+  position: absolute;
+  inset: 0;
+  background-color: var(--bg-color);
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+}
+
+.limit-card {
+  background-color: var(--secondary-bg);
+  width: 100%;
+  max-width: 360px;
+  padding: 28px 22px;
+  border-radius: var(--card-radius);
+  text-align: center;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.25);
+  border: 1px solid rgba(128, 128, 128, 0.15);
+}
+
+.limit-icon {
+  font-size: 46px;
+  margin-bottom: 12px;
+}
+
+.limit-card h2 {
+  font-size: 21px;
+  font-weight: 800;
+  margin-bottom: 10px;
+}
+
+.limit-subtitle {
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--hint-color);
+  margin-bottom: 22px;
+}
+
+/* 7. Профиль: прокрутка на маленьких экранах и блок пароля */
+#tab-profile {
+  overflow-y: auto;
+  justify-content: flex-start;
+  padding: 4px 0 12px;
+}
+
+.promo-box {
+  background-color: rgba(128, 128, 128, 0.1);
+  border: 1px solid rgba(128, 128, 128, 0.18);
+  border-radius: 16px;
+  padding: 14px;
+  margin-bottom: 18px;
+  text-align: left;
+}
+
+.promo-title {
+  font-size: 15px;
+  font-weight: 700;
+  margin-bottom: 6px;
+}
+
+.promo-desc {
+  font-size: 12px;
+  color: var(--hint-color);
+  line-height: 1.4;
+  margin-bottom: 10px;
+}
+
+.promo-input-row {
+  display: flex;
+  gap: 8px;
+}
+
+.promo-input {
+  flex: 1;
+  min-width: 0;
+  padding: 11px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(128, 128, 128, 0.3);
+  background-color: var(--bg-color);
+  color: var(--text-color);
+  font-size: 14px;
+  outline: none;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.promo-input:focus {
+  border-color: var(--accent-color);
+}
+
+.btn-promo {
+  flex-shrink: 0;
+  padding: 11px 14px;
+  border: none;
+  border-radius: 12px;
+  background-color: var(--accent-color);
+  color: var(--accent-text);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.btn-promo:active {
+  transform: scale(0.96);
+}
+
+.promo-active-badge {
+  background-color: rgba(16, 185, 129, 0.15);
+  border: 1px solid rgba(16, 185, 129, 0.4);
+  color: var(--color-success);
+  padding: 10px 12px;
+  border-radius: 12px;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.4;
+  text-align: center;
+}
+
+.promo-message {
+  margin-top: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.promo-message.success { color: var(--color-success); }
+.promo-message.error { color: var(--color-error); }
+
+/* === НОВЫЕ ФИЧИ: ШАПКА, СМЕНА ПРЕДМЕТА, STREAK, КОМБО, ОШИБКИ, ИТОГИ === */
+
+/* Бейдж серии на стартовом экране */
+.start-streak-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+  padding: 6px 14px;
+  border-radius: 99px;
+  background-color: rgba(245, 158, 11, 0.16);
+  border: 1px solid rgba(245, 158, 11, 0.4);
+  color: var(--color-warning);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+/* Верхняя строка шапки экрана заданий */
+.header-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.btn-change-subject {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 62%;
+  padding: 6px 12px 6px 9px;
+  border-radius: 99px;
+  border: 1px solid rgba(128, 128, 128, 0.25);
+  background-color: var(--secondary-bg);
+  color: var(--text-color);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.btn-change-subject:active {
+  transform: scale(0.95);
+}
+
+.btn-change-subject.mistakes-mode {
+  border-color: rgba(239, 68, 68, 0.45);
+  background-color: rgba(239, 68, 68, 0.12);
+}
+
+.switch-arrow {
+  font-size: 18px;
+  line-height: 1;
+  color: var(--accent-color);
+  font-weight: 800;
+  margin-top: -2px;
+}
+
+.btn-change-subject.mistakes-mode .switch-arrow {
+  color: var(--color-error);
+}
+
+.switch-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.header-badges {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.streak-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 10px;
+  border-radius: 99px;
+  background-color: var(--secondary-bg);
+  border: 1px solid rgba(128, 128, 128, 0.22);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--hint-color);
+  transition: transform 0.2s ease, border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.streak-badge.active {
+  background-color: rgba(245, 158, 11, 0.16);
+  border-color: rgba(245, 158, 11, 0.45);
+  color: var(--color-warning);
+}
+
+.streak-badge b {
+  font-weight: 800;
+}
+
+.combo-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 5px 10px;
+  border-radius: 99px;
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.22), rgba(59, 130, 246, 0.24));
+  border: 1px solid rgba(16, 185, 129, 0.55);
+  color: var(--color-success);
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.combo-badge.hot {
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.24), rgba(239, 68, 68, 0.22));
+  border-color: rgba(245, 158, 11, 0.65);
+  color: var(--color-warning);
+}
+
+@keyframes badgePop {
+  0% { transform: scale(0.8); }
+  55% { transform: scale(1.16); }
+  100% { transform: scale(1); }
+}
+
+.badge-pop {
+  animation: badgePop 0.32s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+
+/* Всплывающий тост комбо над карточкой */
+.combo-toast {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 7px 16px;
+  border-radius: 99px;
+  background: linear-gradient(135deg, #f59e0b, #ef4444);
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.3px;
+  box-shadow: 0 8px 20px rgba(245, 158, 11, 0.35);
+  z-index: 40;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.combo-toast.animate {
+  animation: comboToastRise 0.95s ease-out forwards;
+}
+
+@keyframes comboToastRise {
+  0% { opacity: 0; transform: translate(-50%, 10px) scale(0.85); }
+  18% { opacity: 1; transform: translate(-50%, 0) scale(1.06); }
+  72% { opacity: 1; transform: translate(-50%, -4px) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -18px) scale(0.95); }
+}
+
+/* Экран итогов: кнопки действий */
+.finish-screen {
+  animation: fadeIn 0.22s ease forwards;
+}
+
+.finish-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.btn-secondary {
+  width: 100%;
+  padding: 12px 18px;
+  border-radius: 14px;
+  border: 1px solid rgba(128, 128, 128, 0.28);
+  background-color: transparent;
+  color: var(--hint-color);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.1s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.btn-secondary:active {
+  transform: scale(0.97);
+  background-color: rgba(128, 128, 128, 0.12);
+  color: var(--text-color);
+}
+
+/* Вкладка «Ошибки»: кнопка тренажёра и теги предметов */
+.mistakes-top {
+  flex-shrink: 0;
+  margin-bottom: 12px;
+}
+
+.mistakes-top .screen-subtitle {
+  margin-bottom: 12px;
+}
+
+.btn-practice-mistakes {
+  background: linear-gradient(135deg, var(--accent-color), #2563eb);
+  box-shadow: 0 6px 18px rgba(59, 130, 246, 0.28);
+}
+
+.mistake-meta-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.mistake-subject-tag {
+  display: inline-block;
+  padding: 3px 8px;
+  border-radius: 99px;
+  background-color: rgba(59, 130, 246, 0.16);
+  color: var(--accent-color);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.mistake-answer-line {
+  margin-bottom: 8px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background-color: rgba(16, 185, 129, 0.12);
+  color: var(--color-success);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+/* Профиль: цвета серии и комбо */
+.streak-value {
+  color: var(--color-warning);
+}
+
+.combo-value {
+  color: var(--accent-color);
+}
