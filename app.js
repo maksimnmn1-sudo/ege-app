@@ -1,8 +1,9 @@
-import { SUBJECTS, getSubjectMeta, loadSubjectDatabase } from './data.js?v=4';
+import { SUBJECTS, getSubjectMeta, loadSubjectDatabase } from './data.js?v=5';
 import { mountMascots, setMascot, setGlobalOutfit } from './mascot.js';
 import { playSound, confetti, showToast, checkAchievements, isOutfitUnlocked, OUTFITS, ACHIEVEMENTS, applyTheme, daysUntil, pluralDays } from './extras.js';
 import { CONFIG, PAYMENTS_ENABLED, PASSWORD_UNLOCK_ENABLED } from './config.js?v=4';
 import { loadLocalStats, persistStats, pullCloudStats } from './storage.js?v=3';
+import { initLegalDialog, LEGAL_VERSION } from './legal.js?v=2';
 
 // --- 1. ИНИЦИАЛИЗАЦИЯ TELEGRAM WEB APP ---
 const telegramWebApp = window.Telegram?.WebApp;
@@ -118,6 +119,8 @@ const TAP_THRESHOLD = 8;
 const BATCH_SIZE = 5;
 
 // Гарантируем, что статистика всегда имеет правильную структуру
+const legalDialog = initLegalDialog();
+await legalDialog.welcome();
 const localStats = loadLocalStats();
 const restored = await pullCloudStats(localStats);
 let savedStats = restored.stats;
@@ -1598,7 +1601,12 @@ async function buyUnlimited() {
   purchaseInProgress = true;
   refreshMonetizationUI();
   try {
-    const { invoiceUrl } = await apiPost('createInvoice');
+    if (!await legalDialog.acceptOffer()) {
+      purchaseInProgress = false;
+      refreshMonetizationUI();
+      return;
+    }
+    const { invoiceUrl } = await apiPost('createInvoice', { offerAccepted: true, offerVersion: LEGAL_VERSION });
     tg.openInvoice(invoiceUrl, async (status) => {
       purchaseInProgress = false;
       if (status === 'paid') {

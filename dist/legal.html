@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Документы — ЕГЭ Тиндер</title>
+    <link rel="stylesheet" href="theme.css?v=12">
+</head>
+<body class="legal-page">
+    <main id="document" class="legal-document"></main>
+    <script type="module">
+        import { renderLegalDocument } from './legal.js?v=2';
+        const kind = new URLSearchParams(location.search).get('doc') === 'offer' ? 'offer' : 'privacy';
+        renderLegalDocument(document.getElementById('document'), kind);
+    </script>
+</body>
+</html>

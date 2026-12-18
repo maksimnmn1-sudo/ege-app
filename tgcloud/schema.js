@@ -5,6 +5,8 @@ export const starInvoices = table('star_invoices', {
   userId: integer('user_id').notNull(),
   amount: integer('amount').notNull(),
   createdAt: integer('created_at').notNull(),
+  offerVersion: text('offer_version'),
+  offerAcceptedAt: integer('offer_accepted_at'),
   checkoutId: text('checkout_id'),
   checkoutAt: integer('checkout_at'),
   canceledAt: integer('canceled_at')

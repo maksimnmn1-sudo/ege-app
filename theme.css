@@ -18,6 +18,36 @@
 
 * { font-family: 'Nunito', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
 
+.legal-links { display: grid; gap: 8px; margin-top: 12px; }
+.legal-links .btn-secondary { font-size: 13px; }
+.legal-dialog {
+  width: min(440px, calc(100vw - 28px));
+  max-height: min(85dvh, 680px);
+  margin: auto;
+  padding: 18px;
+  border: 2px solid rgba(124, 92, 255, .18);
+  border-radius: 24px;
+  background: var(--secondary-bg);
+  color: var(--text-color);
+  box-shadow: 0 16px 54px rgba(43, 31, 85, .3);
+  box-sizing: border-box;
+}
+.legal-dialog[open] { display: flex; flex-direction: column; }
+.legal-dialog::backdrop { background: rgba(31, 24, 58, .54); }
+.legal-dialog-content { overflow-y: auto; overscroll-behavior: contain; min-height: 0; padding: 0 2px 6px; }
+.legal-dialog h2, .legal-document h2 { font-size: 21px; line-height: 1.25; margin: 0 0 12px; }
+.legal-dialog h3, .legal-document h3 { font-size: 15px; margin: 16px 0 5px; }
+.legal-dialog p, .legal-document p { font-size: 14px; line-height: 1.55; margin: 0 0 10px; }
+.legal-note { color: var(--hint-color); }
+.legal-dialog-content > .btn-secondary { display: block; width: 100%; margin-top: 8px; }
+.legal-dialog-actions { display: grid; gap: 8px; padding-top: 10px; }
+.legal-dialog-actions button { width: 100%; min-height: 44px; margin: 0; }
+.legal-primary:disabled { opacity: .48; cursor: default; }
+.legal-check { display: flex; align-items: flex-start; gap: 10px; padding: 12px 4px 4px; font-size: 14px; line-height: 1.45; }
+.legal-check input { flex: 0 0 20px; width: 20px; height: 20px; margin: 1px 0 0; accent-color: var(--accent-color); }
+.legal-page { margin: 0; min-height: 100vh; padding: 18px; box-sizing: border-box; }
+.legal-document { max-width: 720px; margin: 0 auto; padding: 22px; background: var(--secondary-bg); border-radius: 22px; }
+
 body, html {
   background-color: var(--bg-color);
   background-image:

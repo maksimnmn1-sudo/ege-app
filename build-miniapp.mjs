@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 const dist = join(root, 'dist');
-const files = ['index.html', 'app.js', 'data.js', 'storage.js', 'config.js', 'extras.js', 'mascot.js', 'style.css', 'theme.css', 'sw.js'];
+const files = ['index.html', 'app.js', 'data.js', 'storage.js', 'config.js', 'extras.js', 'mascot.js', 'style.css', 'theme.css', 'sw.js', 'legal.js', 'legal.html'];
 const databases = [
   'data_russian_language.js', 'data_social_studies.js', 'data_math_profile.js', 'data_math_basic.js',
   'data_history.js', 'data_biology.js', 'data_informatics.js', 'data_english.js'

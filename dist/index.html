@@ -10,7 +10,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css?v=16">
-    <link rel="stylesheet" href="theme.css?v=11">
+    <link rel="stylesheet" href="theme.css?v=12">
 </head>
 <body>
 
@@ -305,6 +305,10 @@
                 <button id="btn-reset-progress" class="btn-danger" type="button">
                     🗑 Сбросить прогресс
                 </button>
+                <div class="legal-links" aria-label="Документы сервиса">
+                    <button class="btn-secondary" type="button" data-legal-document="offer">Публичная оферта</button>
+                    <button class="btn-secondary" type="button" data-legal-document="privacy">Политика обработки данных</button>
+                </div>
             </div>
         </div>
 
@@ -325,7 +329,12 @@
         </nav>
     </div>
 
+    <dialog id="legal-dialog" class="legal-dialog" aria-label="Документы и условия подписки">
+        <div id="legal-dialog-content" class="legal-dialog-content"></div>
+        <div id="legal-dialog-actions" class="legal-dialog-actions"></div>
+    </dialog>
+
     <!-- 3. Подключение логики -->
-    <script type="module" src="app.js?v=32"></script>
+    <script type="module" src="app.js?v=35"></script>
 </body>
 </html>

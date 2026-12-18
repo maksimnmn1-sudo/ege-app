@@ -1,5 +1,5 @@
 import { endpoint, subscriptionService } from '../lib/service.js';
 
-export default function (_, ctx) {
-  return endpoint(ctx, userId => subscriptionService.createInvoice(userId));
+export default function (input, ctx) {
+  return endpoint(ctx, userId => subscriptionService.createInvoice(userId, input));
 }

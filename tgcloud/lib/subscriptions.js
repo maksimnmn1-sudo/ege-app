@@ -1,5 +1,6 @@
 export const PRICE_STARS = 185;
 export const PERIOD_SECONDS = 30 * 24 * 60 * 60;
+export const OFFER_VERSION = '2026-12-18-draft-2';
 export const SUPPORT_BOT = 'ege_tinder_support_bot';
 const CHECKOUT_WINDOW = 15 * 60;
 const INVOICE_LIFETIME = 24 * 60 * 60;
@@ -46,13 +47,16 @@ export function createSubscriptionService({ db, api, now = () => Math.floor(Date
     };
   }
 
-  async function createInvoice(userId) {
+  async function createInvoice(userId, acceptance) {
+    if (acceptance?.offerAccepted !== true || acceptance.offerVersion !== OFFER_VERSION) {
+      throw new SubscriptionError('Перед оплатой необходимо принять актуальную оферту.');
+    }
     const status = await getStatus(userId);
     if (status.billingActive) throw new SubscriptionError('У тебя уже есть оформленная подписка. Проверь полученные коды.');
     const { id } = await db.get('SELECT lower(hex(randomblob(16))) AS id');
-    await db.run(`INSERT INTO star_invoices (id, user_id, amount, created_at)
-      VALUES (:id, :user, :amount, :time)`, {
-      ':id': id, ':user': userId, ':amount': PRICE_STARS, ':time': now()
+    await db.run(`INSERT INTO star_invoices (id, user_id, amount, created_at, offer_version, offer_accepted_at)
+      VALUES (:id, :user, :amount, :time, :version, :time)`, {
+      ':id': id, ':user': userId, ':amount': PRICE_STARS, ':time': now(), ':version': OFFER_VERSION
     });
     const invoiceUrl = await api.createInvoiceLink({
       title: 'Безлимит ЕГЭ Тиндер',
@@ -73,6 +77,7 @@ export function createSubscriptionService({ db, api, now = () => Math.floor(Date
       // Conditional update serializes simultaneous checkouts by the same buyer.
       const result = await db.run(`UPDATE star_invoices SET checkout_id = :query, checkout_at = :time
         WHERE id = :id AND user_id = :user AND amount = :amount AND created_at >= :min_created
+          AND offer_version = :version AND offer_accepted_at IS NOT NULL
           AND (checkout_id IS NULL OR checkout_id = :query)
           AND NOT EXISTS (SELECT 1 FROM star_payments WHERE user_id = :user
             AND billing_until > :time)
@@ -80,7 +85,8 @@ export function createSubscriptionService({ db, api, now = () => Math.floor(Date
             AND other.id <> :id AND other.checkout_at > :recent)
         `, {
         ':query': query.id, ':time': time, ':id': invoiceId, ':user': query.from.id,
-        ':amount': query.total_amount, ':min_created': time - INVOICE_LIFETIME, ':recent': time - CHECKOUT_WINDOW
+        ':amount': query.total_amount, ':min_created': time - INVOICE_LIFETIME, ':recent': time - CHECKOUT_WINDOW,
+        ':version': OFFER_VERSION
       });
       ok = result.rowsAffected > 0;
     }
