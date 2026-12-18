@@ -1119,7 +1119,10 @@ function switchTab(tabName) {
   haptic.selection();
 
   dom.tabButtons.forEach(btn => {
-    btn.classList.toggle('active', btn.dataset.tab === tabName);
+    const active = btn.dataset.tab === tabName;
+    btn.classList.toggle('active', active);
+    if (active) btn.setAttribute('aria-current', 'page');
+    else btn.removeAttribute('aria-current');
   });
 
   if (tabName !== 'swipes') {

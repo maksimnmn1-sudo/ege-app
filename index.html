@@ -10,7 +10,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css?v=16">
-    <link rel="stylesheet" href="theme.css?v=9">
+    <link rel="stylesheet" href="theme.css?v=10">
 </head>
 <body>
 
@@ -301,23 +301,23 @@
         </div>
 
         <!-- НИЖНЯЯ НАВИГАЦИЯ (TabBar — теперь видна всегда) -->
-        <nav class="tab-bar">
-            <button class="tab-btn active" data-tab="swipes" type="button">
-                <span class="tab-icon">🔥</span>
+        <nav class="tab-bar" aria-label="Основное меню">
+            <button class="tab-btn active" data-tab="swipes" type="button" aria-current="page">
+                <span class="tab-icon" aria-hidden="true">🔥</span>
                 <span class="tab-label">Задания</span>
             </button>
             <button class="tab-btn" data-tab="mistakes" type="button">
-                <span class="tab-icon">💔</span>
+                <span class="tab-icon" aria-hidden="true">💔</span>
                 <span class="tab-label">Ошибки <b id="mistakes-badge" class="tab-badge hidden">0</b></span>
             </button>
             <button class="tab-btn" data-tab="profile" type="button">
-                <span class="tab-icon">👤</span>
+                <span class="tab-icon tab-mascot mascot" data-mascot="happy" data-legs="false" aria-hidden="true"></span>
                 <span class="tab-label">Профиль</span>
             </button>
         </nav>
     </div>
 
     <!-- 3. Подключение логики -->
-    <script type="module" src="app.js?v=28"></script>
+    <script type="module" src="app.js?v=29"></script>
 </body>
 </html>
