@@ -1,9 +1,10 @@
 // Хранилище: localStorage + облако Telegram (CloudStorage)
-import { SUBJECTS } from './data.js?v=4';
-
-export const STORAGE_KEY = 'ege_tinder_stats_v1';
+import { SUBJECTS } from './data.js?v=6';
 
 const tg = window.Telegram?.WebApp;
+const LEGACY_KEY = 'ege_tinder_stats_v1';
+const account = tg?.initDataUnsafe?.user?.id ?? 'local';
+export const STORAGE_KEY = `${LEGACY_KEY}_${account}`;
 const cloud = (tg?.CloudStorage && (tg.isVersionAtLeast?.('6.9') ?? false)) ? tg.CloudStorage : null;
 
 export function defaultStats() {
@@ -46,20 +47,30 @@ export function sanitizeStats(p) {
   const num = (v, def = 0) => (typeof v === 'number' && isFinite(v) && v >= 0 ? v : def);
   const str = v => (typeof v === 'string' ? v : null);
   const obj = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
+  const cardStats = {};
+  const topicFilters = {};
+  for (const { key } of SUBJECTS) {
+    const records = Object.entries(obj(obj(p.cardStats)[key])).filter(([id, stat]) =>
+      id.startsWith(`${key}_`) && Array.isArray(stat) && stat.length >= 2 &&
+      stat.slice(0, 3).every(value => Number.isSafeInteger(value) && value >= 0));
+    if (records.length) cardStats[key] = Object.fromEntries(records);
+    const filters = obj(p.topicFilters)[key];
+    if (Array.isArray(filters)) topicFilters[key] = filters.filter(value => typeof value === 'string');
+  }
   const lastActive = str(p.lastActiveDate);
   return {
     totalSwipes: num(p.totalSwipes),
     correctAnswers: num(p.correctAnswers),
     wrongAnswers: num(p.wrongAnswers),
-    mistakesArray: Array.isArray(p.mistakesArray) ? p.mistakesArray.filter(x => typeof x === 'string') : [],
+    mistakesArray: Array.isArray(p.mistakesArray) ? [...new Set(p.mistakesArray.filter(x => typeof x === 'string'))] : [],
     dailyCount: num(p.dailyCount),
     dailyDate: str(p.dailyDate) ?? lastActive,
     isUnlimited: p.isUnlimited === true,
     lastActiveDate: lastActive,
     streakDays: num(p.streakDays),
     bestCombo: num(p.bestCombo),
-    cardStats: obj(p.cardStats),
-    topicFilters: obj(p.topicFilters),
+    cardStats,
+    topicFilters,
     bonusDate: str(p.bonusDate),
     bonusCards: num(p.bonusCards),
     refClaimed: p.refClaimed === true,
@@ -69,7 +80,7 @@ export function sanitizeStats(p) {
     achievements: obj(p.achievements),
     soundOn: p.soundOn !== false,
     theme: p.theme === 'dark' ? 'dark' : 'light',
-    examDate: str(p.examDate) ?? d.examDate,
+    examDate: p.examDate === null ? null : str(p.examDate) ?? d.examDate,
     outfit: str(p.outfit) ?? 'none',
     examsDone: num(p.examsDone),
     examBestPct: num(p.examBestPct),
@@ -80,7 +91,16 @@ export function sanitizeStats(p) {
 
 export function loadLocalStats() {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    let raw = localStorage.getItem(STORAGE_KEY);
+    // Older versions shared one storage entry. Migrate it once to the first
+    // account that upgrades, so a different Telegram account cannot inherit it.
+    if (!raw && !localStorage.getItem(`${LEGACY_KEY}_owner`)) {
+      raw = localStorage.getItem(LEGACY_KEY);
+      if (raw) {
+        localStorage.setItem(STORAGE_KEY, raw);
+        localStorage.setItem(`${LEGACY_KEY}_owner`, String(account));
+      }
+    }
     return raw ? sanitizeStats(JSON.parse(raw)) : defaultStats();
   } catch (e) {
     console.error('Ошибка чтения памяти, статистика сброшена.', e);
@@ -136,6 +156,7 @@ function scheduleCloudPush(stats) {
       const bytes = encoder.encode(JSON.stringify(snapshot));
       const chunkSize = 2700;
       const parts = Math.ceil(bytes.length / chunkSize);
+      if (parts > 500) return;
       for (let index = 0; index < parts; index++) {
         const key = `snapshot_${slot}_${index}`;
         const chunk = bytes.subarray(index * chunkSize, (index + 1) * chunkSize);
@@ -176,7 +197,7 @@ export async function pullCloudStats(local) {
   if (!rawCore || typeof rawCore !== 'object') return { stats: local, changed: false };
   const cloudCards = {};
   if ((rawCore.snapshotSlot === 0 || rawCore.snapshotSlot === 1) &&
-      Number.isInteger(rawCore.snapshotParts) && rawCore.snapshotParts > 0) {
+      Number.isInteger(rawCore.snapshotParts) && rawCore.snapshotParts > 0 && rawCore.snapshotParts <= 500) {
     cloudSlot = rawCore.snapshotSlot;
     const partKeys = Array.from({ length: rawCore.snapshotParts }, (_, i) => `snapshot_${cloudSlot}_${i}`);
     const partValues = await cloudGet(partKeys);
@@ -221,7 +242,6 @@ export async function pullCloudStats(local) {
   const merged = {
     ...base,
     isUnlimited: local.isUnlimited || cloudCore.isUnlimited, // безлимит не теряем
-    bestCombo: Math.max(local.bestCombo, cloudCore.bestCombo),
     refClaimed: local.refClaimed || cloudCore.refClaimed,
     cardStats: cloudNewer ? cloudCards : local.cardStats
   };

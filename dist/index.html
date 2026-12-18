@@ -2,15 +2,15 @@
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>ЕГЭ Тиндер — Свайп-тренажёр</title>
     <!-- Подключение официального SDK Telegram WebApp -->
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
-    <script>try{var __s=JSON.parse(localStorage.getItem('ege_tinder_stats_v1')||'{}');if(__s.theme==='dark')document.documentElement.setAttribute('data-theme','dark');}catch(e){}</script>
+    <script>try{var __k='ege_tinder_stats_v1',__u=window.Telegram?.WebApp?.initDataUnsafe?.user?.id??'local',__s=JSON.parse(localStorage.getItem(__k+'_'+__u)||(!localStorage.getItem(__k+'_owner')?localStorage.getItem(__k):null)||'{}');if(__s.theme==='dark')document.documentElement.setAttribute('data-theme','dark');}catch(e){}</script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css?v=16">
-    <link rel="stylesheet" href="theme.css?v=12">
+    <link rel="stylesheet" href="theme.css?v=14">
 </head>
 <body>
 
@@ -101,8 +101,11 @@
 
                         <!-- Лицевая сторона (вопрос) -->
                         <div class="card-face card-front" id="card-front">
-                            <span class="topic-tag" id="card-topic">Орфография • Задание 9</span>
-                            <h1 class="word-title" id="card-word">заг..рать</h1>
+                            <div class="card-heading">
+                                <span class="topic-tag" id="card-topic">Орфография • Задание 9</span>
+                                <p class="card-instruction hidden" id="card-instruction"></p>
+                            </div>
+                            <h1 class="word-title" id="card-word"></h1>
                             <p class="tap-hint">👆 Тапни по карточке, если не знаешь ответ</p>
                         </div>
 
@@ -335,6 +338,6 @@
     </dialog>
 
     <!-- 3. Подключение логики -->
-    <script type="module" src="app.js?v=35"></script>
+    <script type="module" src="app.js?v=37"></script>
 </body>
 </html>

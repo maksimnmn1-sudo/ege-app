@@ -1,8 +1,8 @@
-import { SUBJECTS, getSubjectMeta, loadSubjectDatabase } from './data.js?v=5';
+import { SUBJECTS, getSubjectMeta, loadSubjectDatabase } from './data.js?v=6';
 import { mountMascots, setMascot, setGlobalOutfit } from './mascot.js';
 import { playSound, confetti, showToast, checkAchievements, isOutfitUnlocked, OUTFITS, ACHIEVEMENTS, applyTheme, daysUntil, pluralDays } from './extras.js';
 import { CONFIG, PAYMENTS_ENABLED, PASSWORD_UNLOCK_ENABLED } from './config.js?v=4';
-import { loadLocalStats, persistStats, pullCloudStats } from './storage.js?v=3';
+import { loadLocalStats, persistStats, pullCloudStats } from './storage.js?v=5';
 import { initLegalDialog, LEGAL_VERSION } from './legal.js?v=2';
 
 // --- 1. ИНИЦИАЛИЗАЦИЯ TELEGRAM WEB APP ---
@@ -52,6 +52,7 @@ const dom = {
   cardExplanation: document.getElementById('card-explanation'),
 
   cardTopic: document.getElementById('card-topic'),
+  cardInstruction: document.getElementById('card-instruction'),
   cardWord: document.getElementById('card-word'),
 
   explanationStatus: document.getElementById('explanation-status'),
@@ -429,12 +430,19 @@ function rerollChoice(card) {
 function normalizeCards(rawData, subjectKey) {
   return rawData.map((item, idx) => {
     const hasTopic = !!(item.taskId || item.theme);
+    const content = item.content || item.question || '';
+    const instruction = item.instruction || (item.type === 'binary'
+      ? 'Определи, верно ли утверждение.'
+      : subjectKey === 'english' && content.includes('___')
+        ? 'Выбери вариант для заполнения пропуска.'
+        : '');
     const common = {
       subject: subjectKey,
       id: `${subjectKey}_${item.id ?? idx}`,
       taskId: item.taskId || `Задание ${idx + 1}`,
       theme: item.theme || 'ЕГЭ',
-      content: item.content || item.question || '',
+      content,
+      instruction,
       difficulty: item.difficulty,
       topicKey: hasTopic ? `${item.taskId || ''}|${item.theme || ''}` : null,
       topicLabel: hasTopic ? [item.taskId, item.theme].filter(Boolean).join(' · ') : null
@@ -488,7 +496,12 @@ function renderTopicChips() {
     b.type = 'button';
     b.className = 'topic-chip' + (active ? ' selected' : '');
     b.innerHTML = `${escapeHtml(label)} <span class="chip-count">${count}</span>`;
-    b.addEventListener('click', onClick);
+    b.setAttribute('aria-pressed', String(active));
+    const index = dom.topicChips.children.length;
+    b.addEventListener('click', () => {
+      onClick();
+      dom.topicChips.children[index]?.focus({ preventScroll: true });
+    });
     dom.topicChips.appendChild(b);
   };
 
@@ -635,6 +648,9 @@ function recordResult(card, correct) {
   } else {
     streak = 0;
     miss++;
+    if (!state.storage.mistakesArray.includes(card.id)) {
+      state.storage.mistakesArray.push(card.id);
+    }
     // вернуть карточку в круг, чтобы она появилась в ближайших батчах
     state.seenCardIds.delete(card.id);
   }
@@ -759,9 +775,11 @@ function renderCurrentCard() {
 
   const difficultyLabel = ['','Базовый','Средний','Сложный'][cardData.difficulty] || '';
   dom.cardTopic.textContent = [cardData.taskId || 'ЕГЭ', cardData.theme || 'Тренировка', difficultyLabel].filter(Boolean).join(' • ');
+  dom.cardInstruction.textContent = cardData.instruction || '';
+  dom.cardInstruction.classList.toggle('hidden', !cardData.instruction);
 
   const contentText = cardData.content || cardData.question || '';
-  const formattedWord = escapeHtml(contentText).replace('..', '<span class="missing-dots">..</span>');
+  const formattedWord = escapeHtml(contentText).replace(/(?<!\.)\.\.(?!\.)/g, '<span class="missing-dots">..</span>');
   dom.cardWord.innerHTML = formattedWord;
 
   dom.cardWord.classList.remove('medium-text', 'long-text');
@@ -814,6 +832,7 @@ function onPointerDown(e) {
   if (!dom.limitScreen.classList.contains('hidden') || !dom.finishScreen.classList.contains('hidden')) return;
   if (state.cards.length === 0 || state.isAnimating || state.isExplanationMode) return;
 
+  if (dom.cardWord?.contains(e.target) && dom.cardWord.scrollHeight > dom.cardWord.clientHeight) return;
   activePointerId = e.pointerId;
   state.isDragging = true;
   state.startX = e.clientX;
@@ -926,9 +945,6 @@ function processChoice(direction) {
       handleCorrectAnswer(direction);
     } else {
       state.storage.wrongAnswers++;
-      if (!state.storage.mistakesArray.includes(cardData.id)) {
-        state.storage.mistakesArray.push(cardData.id);
-      }
       saveStatsToStorage();
       handleWrongAnswer();
     }
@@ -1316,7 +1332,11 @@ dom.promoInput?.addEventListener('keydown', (e) => {
 dom.btnGoProfile?.addEventListener('click', () => switchTab('profile'));
 
 // Сброс статистики (сохраняем безлимит и дневной счётчик)
-dom.btnResetProgress?.addEventListener('click', () => {
+dom.btnResetProgress?.addEventListener('click', async () => {
+  const message = 'Сбросить статистику, ошибки и достижения? Дневной лимит и оплаченный доступ сохранятся.';
+  const confirmed = tg?.showConfirm && tg.isVersionAtLeast?.('6.2')
+    ? await new Promise(resolve => tg.showConfirm(message, resolve)) : window.confirm(message);
+  if (!confirmed) return;
   haptic.notify('warning');
   state.storage = {
     ...state.storage,
@@ -1324,11 +1344,28 @@ dom.btnResetProgress?.addEventListener('click', () => {
     correctAnswers: 0,
     wrongAnswers: 0,
     mistakesArray: [],
-    cardStats: {}
+    cardStats: {},
+    bestCombo: 0,
+    achievements: {},
+    examsDone: 0,
+    examBestPct: 0,
+    outfit: 'none'
   };
+  sessionVersion++;
+  subjectRequest++;
+  stopExamTimer();
+  state.hasActiveSubject = false;
+  state.sessionMode = 'subject';
+  state.isAnimating = false;
+  state.isExplanationMode = false;
+  dom.finishScreen.classList.add('hidden');
+  hideLimitScreen();
   state.correctCount = 0;
   state.wrongCount = 0;
+  state.skippedCount = 0;
   state.combo = 0;
+  setGlobalOutfit('none');
+  mountMascots();
   updateComboUI();
   updateHeaderStats();
   saveStatsToStorage();
@@ -1437,8 +1474,12 @@ dom.btnTopicBack?.addEventListener('click', () => {
 
 // --- Клавиатура: ← → Space / Enter (Telegram Desktop и браузер) ---
 let keyFlashTimer = null;
+let flashedButton = null;
+let suppressSpaceUp = false;
 function flashKey(btn) {
   if (!btn) return;
+  flashedButton?.classList.remove('key-press');
+  flashedButton = btn;
   btn.classList.add('key-press');
   clearTimeout(keyFlashTimer);
   keyFlashTimer = setTimeout(() => btn.classList.remove('key-press'), 160);
@@ -1446,7 +1487,7 @@ function flashKey(btn) {
 
 window.addEventListener('keydown', (e) => {
   const tag = e.target?.tagName;
-  if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+  if (document.querySelector('dialog[open]') || ['INPUT', 'TEXTAREA', 'SELECT'].includes(tag) || e.target?.isContentEditable) return;
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (state.currentTab !== 'swipes' || !state.hasActiveSubject) return;
   if (!dom.limitScreen?.classList.contains('hidden')) return;
@@ -1456,6 +1497,9 @@ window.addEventListener('keydown', (e) => {
   const key = e.key;
   const handled = ['ArrowLeft', 'ArrowRight', 'ArrowDown', ' ', 'Spacebar', 'Enter'].includes(key);
   if (!handled) return;
+  if (tag === 'BUTTON' && ![dom.btnSwipeLeft, dom.btnSwipeRight, dom.btnIdk, dom.btnNext].includes(e.target)) return;
+  if (key === 'Enter' && !state.isExplanationMode) return;
+  if (key === ' ' || key === 'Spacebar') suppressSpaceUp = true;
   e.preventDefault();
   document.activeElement?.blur?.();
 
@@ -1472,7 +1516,10 @@ window.addEventListener('keydown', (e) => {
 });
 // Пробел на сфокусированной кнопке срабатывает на keyup — гасим, чтобы не было двойного клика
 window.addEventListener('keyup', (e) => {
-  if ((e.key === ' ' || e.key === 'Spacebar') && e.target?.tagName === 'BUTTON') e.preventDefault();
+  if ((e.key === ' ' || e.key === 'Spacebar') && suppressSpaceUp) {
+    e.preventDefault();
+    suppressSpaceUp = false;
+  }
 });
 
 // Подсказка про клавиши только на устройствах с мышью
