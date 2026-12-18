@@ -2,7 +2,7 @@ import { SUBJECTS, getSubjectMeta, loadSubjectDatabase } from './data.js?v=6';
 import { mountMascots, setMascot, setGlobalOutfit } from './mascot.js';
 import { playSound, confetti, showToast, checkAchievements, isOutfitUnlocked, OUTFITS, ACHIEVEMENTS, applyTheme, daysUntil, pluralDays } from './extras.js';
 import { CONFIG, PAYMENTS_ENABLED, PASSWORD_UNLOCK_ENABLED } from './config.js?v=4';
-import { loadLocalStats, persistStats, pullCloudStats } from './storage.js?v=5';
+import { loadLocalStats, persistStats, pullCloudStats } from './storage.js?v=6';
 import { initLegalDialog, LEGAL_VERSION } from './legal.js?v=2';
 
 // --- 1. ИНИЦИАЛИЗАЦИЯ TELEGRAM WEB APP ---
@@ -481,7 +481,61 @@ function buildTopics(cards) {
 
 const topicUI = { subjectKey: null, topics: [], selected: new Set() };
 
+function renderSelectedSubjects() {
+  const selected = new Set(state.storage.selectedSubjects);
+  dom.subjectButtons.forEach(button => button.classList.toggle('hidden', !selected.has(button.dataset.subject)));
+  document.getElementById('profile-subjects').textContent = SUBJECTS.filter(subject => selected.has(subject.key)).map(subject => subject.name).join(', ');
+}
+
+const subjectDialog = document.getElementById('subject-dialog');
+const subjectOptions = document.getElementById('subject-options');
+const saveSubjects = document.getElementById('btn-save-subjects');
+const cancelSubjects = document.getElementById('btn-cancel-subjects');
+
+function openSubjectSelection() {
+  const selected = new Set(state.storage.selectedSubjects);
+  subjectOptions.replaceChildren();
+  for (const subject of SUBJECTS) {
+    const label = document.createElement('label');
+    label.className = 'subject-option';
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.value = subject.key;
+    input.checked = selected.has(subject.key);
+    const name = document.createElement('span');
+    name.textContent = subject.name;
+    label.append(input, name);
+    subjectOptions.append(label);
+  }
+  cancelSubjects.classList.toggle('hidden', selected.size === 0);
+  saveSubjects.disabled = selected.size === 0;
+  subjectDialog.showModal();
+  subjectOptions.querySelector('input')?.focus({ preventScroll: true });
+}
+
+subjectOptions.addEventListener('change', () => {
+  saveSubjects.disabled = !subjectOptions.querySelector('input:checked');
+});
+subjectDialog.addEventListener('cancel', event => {
+  if (!state.storage.selectedSubjects.length) event.preventDefault();
+});
+cancelSubjects.addEventListener('click', () => subjectDialog.close());
+saveSubjects.addEventListener('click', () => {
+  const selected = [...subjectOptions.querySelectorAll('input:checked')].map(input => input.value);
+  if (!selected.length) return;
+  state.storage.selectedSubjects = selected;
+  saveStatsToStorage();
+  renderSelectedSubjects();
+  subjectDialog.close();
+  if (state.hasActiveSubject && ['subject', 'exam', 'exam-done'].includes(state.sessionMode) && !selected.includes(state.currentSubjectKey)) {
+    goBackToMenu();
+    switchTab('profile');
+  }
+});
+document.getElementById('btn-edit-subjects').addEventListener('click', openSubjectSelection);
+
 function showStartScreen() {
+  renderSelectedSubjects();
   dom.startScreen.classList.remove('hidden');
   dom.startScreen.scrollTop = 0;
   dom.startScreen.querySelector('.start-content').scrollTop = 0;
@@ -525,6 +579,7 @@ function renderTopicChips() {
 }
 
 async function startSession(subjectKey) {
+  if (!state.storage.selectedSubjects.includes(subjectKey)) return;
   const request = ++subjectRequest;
   const mode = pendingMode;
   const rawData = await loadSubjectDatabase(subjectKey);
@@ -1184,19 +1239,30 @@ function updateMistakesBadge() {
 // --- 9. ЭКРАН «ОШИБКИ» ---
 let mistakeCardsCache = [];
 let mistakesRequest = 0;
+let selectedMistakeSubject = null;
+const mistakeSubject = document.getElementById('mistake-subject');
+mistakeSubject.addEventListener('change', () => {
+  selectedMistakeSubject = mistakeSubject.value;
+  renderMistakesScreen();
+});
 
 async function renderMistakesScreen() {
   const request = ++mistakesRequest;
   dom.btnPracticeMistakes?.classList.add('hidden');
   dom.mistakesList.textContent = 'Загрузка ошибок…';
-  const ids = new Set(state.storage.mistakesArray);
-  const subjects = SUBJECTS.filter(subject => [...ids].some(id => id.startsWith(`${subject.key}_`)));
-  const cardsBySubject = await Promise.all(subjects.map(async subject => {
-    const raw = await loadSubjectDatabase(subject.key);
-    return Array.isArray(raw) ? normalizeCards(raw, subject.key).filter(card => ids.has(card.id)) : [];
-  }));
+  const allIds = state.storage.mistakesArray;
+  const counts = new Map(SUBJECTS.map(subject => [subject.key, allIds.filter(id => id.startsWith(`${subject.key}_`)).length]));
+  const subjects = SUBJECTS.filter(subject => counts.get(subject.key) || state.storage.selectedSubjects.includes(subject.key));
+  if (!subjects.some(subject => subject.key === selectedMistakeSubject)) {
+    selectedMistakeSubject = subjects.find(subject => counts.get(subject.key))?.key ?? subjects[0]?.key ?? null;
+  }
+  mistakeSubject.replaceChildren(...subjects.map(subject => new Option(`${subject.name} (${counts.get(subject.key)})`, subject.key)));
+  mistakeSubject.value = selectedMistakeSubject ?? '';
+  mistakeSubject.disabled = subjects.length === 0;
+  const ids = new Set(allIds.filter(id => id.startsWith(`${selectedMistakeSubject}_`)));
+  const raw = ids.size ? await loadSubjectDatabase(selectedMistakeSubject) : [];
   if (request !== mistakesRequest || state.currentTab !== 'mistakes') return;
-  mistakeCardsCache = cardsBySubject.flat();
+  mistakeCardsCache = Array.isArray(raw) ? normalizeCards(raw, selectedMistakeSubject).filter(card => ids.has(card.id)) : [];
   const mistakeCards = mistakeCardsCache;
   dom.mistakesList.innerHTML = '';
 
@@ -1413,7 +1479,7 @@ dom.btnPracticeMistakes?.addEventListener('click', () => {
   updateComboUI();
   dom.finishScreen.classList.add('hidden');
   dom.btnRestart.classList.add('hidden');
-  dom.headerSubjectName.textContent = 'Ошибки';
+  dom.headerSubjectName.textContent = `Ошибки · ${getSubjectMeta(selectedMistakeSubject).shortName}`;
   dom.startScreen.classList.add('hidden');
   dom.topicScreen.classList.add('hidden');
   if (tg?.BackButton) {
@@ -2148,4 +2214,6 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
 // первичная отрисовка + проверка достижений за уже сделанный прогресс
 renderCountdown();
 evaluateProgress();
+renderSelectedSubjects();
+if (!state.storage.selectedSubjects.length) openSubjectSelection();
 initCloudAndServer();

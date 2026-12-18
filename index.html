@@ -10,7 +10,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css?v=16">
-    <link rel="stylesheet" href="theme.css?v=14">
+    <link rel="stylesheet" href="theme.css?v=15">
 </head>
 <body>
 
@@ -192,7 +192,9 @@
         <div id="tab-mistakes" class="tab-view hidden">
             <div class="mistakes-top">
                 <h2 class="screen-title">Мои ошибки 🧠</h2>
-                <p class="screen-subtitle">Все предметы • Нажми на карточку, чтобы увидеть правило</p>
+                <p class="screen-subtitle">Выбери предмет и повтори ошибки.</p>
+                <label class="mistake-filter-label" for="mistake-subject">Предмет</label>
+                <select id="mistake-subject" class="mistake-subject-select"></select>
                 <button class="btn-primary btn-practice-mistakes hidden" id="btn-practice-mistakes" type="button">
                     🔥 Прорешать ошибки свайпами
                 </button>
@@ -206,6 +208,12 @@
                 <div class="profile-avatar mascot mascot-profile" data-mascot="happy" data-legs="false"></div>
                 <h2 id="profile-name" class="profile-name">Ученик ЕГЭ</h2>
                 <p class="profile-status" id="prof-daily-status">Сегодня пройдено: 0 / 5 карточек</p>
+
+                <div class="section-box subject-settings">
+                    <div class="section-title">Мои предметы</div>
+                    <p id="profile-subjects" class="section-note"></p>
+                    <button id="btn-edit-subjects" class="btn-secondary" type="button">Изменить предметы</button>
+                </div>
 
                 <div class="goal-box">
                     <div class="goal-head"><b>🎯 Цель на день</b><span id="goal-text">Сегодня: 0 / 5</span></div>
@@ -332,12 +340,21 @@
         </nav>
     </div>
 
+    <dialog id="subject-dialog" class="legal-dialog subject-dialog" aria-labelledby="subject-dialog-title">
+        <h2 id="subject-dialog-title">Какие предметы ты сдаёшь?</h2>
+        <p>Выбери все предметы, по которым хочешь готовиться.</p>
+        <div id="subject-options" class="subject-options"></div>
+        <div class="legal-dialog-actions">
+            <button id="btn-save-subjects" class="btn-primary" type="button" disabled>Сохранить</button>
+            <button id="btn-cancel-subjects" class="btn-secondary" type="button">Отмена</button>
+        </div>
+    </dialog>
     <dialog id="legal-dialog" class="legal-dialog" aria-label="Документы и условия подписки">
         <div id="legal-dialog-content" class="legal-dialog-content"></div>
         <div id="legal-dialog-actions" class="legal-dialog-actions"></div>
     </dialog>
 
     <!-- 3. Подключение логики -->
-    <script type="module" src="app.js?v=37"></script>
+    <script type="module" src="app.js?v=38"></script>
 </body>
 </html>

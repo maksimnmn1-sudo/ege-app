@@ -23,6 +23,7 @@ export function defaultStats() {
     cardStats: {},
     // { [subject]: ['Задание 4|Орфоэпия', ...] }
     topicFilters: {},
+    selectedSubjects: [],
     bonusDate: null,
     bonusCards: 0,
     refClaimed: false,
@@ -71,6 +72,7 @@ export function sanitizeStats(p) {
     bestCombo: num(p.bestCombo),
     cardStats,
     topicFilters,
+    selectedSubjects: SUBJECTS.filter(({ key }) => Array.isArray(p.selectedSubjects) && p.selectedSubjects.includes(key)).map(({ key }) => key),
     bonusDate: str(p.bonusDate),
     bonusCards: num(p.bonusCards),
     refClaimed: p.refClaimed === true,
