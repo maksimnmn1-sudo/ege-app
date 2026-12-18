@@ -1,5 +1,5 @@
 // Хранилище: localStorage + облако Telegram (CloudStorage)
-import { SUBJECTS } from './data.js?v=2';
+import { SUBJECTS } from './data.js?v=4';
 
 export const STORAGE_KEY = 'ege_tinder_stats_v1';
 
@@ -92,53 +92,66 @@ export function loadLocalStats() {
 const CLOUD_LIMIT = 3800; // у Telegram лимит 4096 байт на значение
 
 const cloudGet = keys => new Promise(resolve => {
+  const timer = setTimeout(() => resolve({}), 4000);
   try {
-    cloud.getItems(keys, (err, values) => resolve(err ? {} : (values || {})));
-  } catch { resolve({}); }
+    cloud.getItems(keys, (err, values) => {
+      clearTimeout(timer);
+      resolve(err ? {} : (values || {}));
+    });
+  } catch { clearTimeout(timer); resolve({}); }
 });
 
 const cloudSet = (key, value) => new Promise(resolve => {
+  const timer = setTimeout(() => resolve(false), 4000);
   try {
-    cloud.setItem(key, value, () => resolve());
-  } catch { resolve(); }
+    cloud.setItem(key, value, err => {
+      clearTimeout(timer);
+      resolve(!err);
+    });
+  } catch { clearTimeout(timer); resolve(false); }
 });
 
-function fitCoreForCloud(stats) {
+function fitCoreForCloud(stats, slot, parts) {
   const core = { ...stats };
   delete core.cardStats;
-  core.mistakesArray = [...stats.mistakesArray];
-  while (JSON.stringify(core).length > CLOUD_LIMIT && core.mistakesArray.length > 0) {
-    core.mistakesArray.shift();
-  }
+  delete core.mistakesArray;
+  delete core.topicFilters;
+  core.snapshotSlot = slot;
+  core.snapshotParts = parts;
   return JSON.stringify(core);
 }
 
-function fitCardStatsForCloud(map) {
-  // сначала сохраняем самые проблемные карточки
-  const entries = Object.entries(map).sort((a, b) => (b[1][1] || 0) - (a[1][1] || 0));
-  const out = {};
-  for (const [id, v] of entries) {
-    out[id] = v;
-    if (JSON.stringify(out).length > CLOUD_LIMIT) { delete out[id]; break; }
-  }
-  return JSON.stringify(out);
-}
-
+let cloudSlot = 0;
 let cloudTimer = null;
+let cloudQueue = Promise.resolve();
 function scheduleCloudPush(stats) {
   if (!cloud) return;
   clearTimeout(cloudTimer);
-  cloudTimer = setTimeout(async () => {
-    await cloudSet('stats', fitCoreForCloud(stats));
-    for (const [subject, map] of Object.entries(stats.cardStats)) {
-      if (map && Object.keys(map).length) await cloudSet(`cs_${subject}`, fitCardStatsForCloud(map));
-    }
+  const snapshot = JSON.parse(JSON.stringify(stats));
+  cloudTimer = setTimeout(() => {
+    cloudQueue = cloudQueue.then(async () => {
+      const slot = 1 - cloudSlot;
+      const encoder = new TextEncoder();
+      // Base64 позволяет разделить UTF-8 по байтам без потери кириллицы.
+      const bytes = encoder.encode(JSON.stringify(snapshot));
+      const chunkSize = 2700;
+      const parts = Math.ceil(bytes.length / chunkSize);
+      for (let index = 0; index < parts; index++) {
+        const key = `snapshot_${slot}_${index}`;
+        const chunk = bytes.subarray(index * chunkSize, (index + 1) * chunkSize);
+        const data = btoa(String.fromCharCode(...chunk));
+        const value = JSON.stringify({ updatedAt: snapshot.updatedAt, data });
+        if (encoder.encode(value).length > CLOUD_LIMIT || !await cloudSet(key, value)) return;
+      }
+      const core = fitCoreForCloud(snapshot, slot, parts);
+      if (encoder.encode(core).length <= CLOUD_LIMIT && await cloudSet('stats', core)) cloudSlot = slot;
+    });
   }, 1000);
 }
 
 // Сохранение: сразу в localStorage, с задержкой — в облако
-export function persistStats(stats, { toCloud = true } = {}) {
-  stats.updatedAt = Date.now();
+export function persistStats(stats, { toCloud = true, touch = true } = {}) {
+  if (touch) stats.updatedAt = Math.max(Date.now(), stats.updatedAt + 1);
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(stats));
   } catch (e) {
@@ -152,18 +165,56 @@ export async function pullCloudStats(local) {
   if (!cloud) return { stats: local, changed: false };
 
   const keys = ['stats', ...SUBJECTS.map(s => `cs_${s.key}`)];
+  for (const slot of [0, 1]) {
+    keys.push(`mistakes_${slot}`, `filters_${slot}`, ...SUBJECTS.map(s => `cs_${s.key}_${slot}`));
+  }
   const values = await cloudGet(keys);
   if (!values.stats) return { stats: local, changed: false };
 
-  let cloudCore;
-  try { cloudCore = sanitizeStats(JSON.parse(values.stats)); } catch { return { stats: local, changed: false }; }
-
+  let rawCore;
+  try { rawCore = JSON.parse(values.stats); } catch { return { stats: local, changed: false }; }
+  if (!rawCore || typeof rawCore !== 'object') return { stats: local, changed: false };
   const cloudCards = {};
-  for (const s of SUBJECTS) {
-    const v = values[`cs_${s.key}`];
-    if (!v) continue;
-    try { cloudCards[s.key] = JSON.parse(v); } catch { /* пропускаем битые данные */ }
+  if ((rawCore.snapshotSlot === 0 || rawCore.snapshotSlot === 1) &&
+      Number.isInteger(rawCore.snapshotParts) && rawCore.snapshotParts > 0) {
+    cloudSlot = rawCore.snapshotSlot;
+    const partKeys = Array.from({ length: rawCore.snapshotParts }, (_, i) => `snapshot_${cloudSlot}_${i}`);
+    const partValues = await cloudGet(partKeys);
+    try {
+      const decoder = new TextDecoder();
+      let json = '';
+      for (const key of partKeys) {
+        const part = JSON.parse(partValues[key]);
+        if (part.updatedAt !== rawCore.updatedAt) throw new Error('Несогласованный снимок облака');
+        const bytes = Uint8Array.from(atob(part.data), c => c.charCodeAt(0));
+        json += decoder.decode(bytes, { stream: true });
+      }
+      json += decoder.decode();
+      const snapshot = JSON.parse(json);
+      if (snapshot.updatedAt !== rawCore.updatedAt) throw new Error('Несогласованный снимок облака');
+      rawCore = snapshot;
+      Object.assign(cloudCards, snapshot.cardStats);
+    } catch { return { stats: local, changed: false }; }
+  } else if (rawCore.snapshotSlot === 0 || rawCore.snapshotSlot === 1) {
+    cloudSlot = rawCore.snapshotSlot;
+    const readField = key => {
+      const field = JSON.parse(values[`${key}_${cloudSlot}`]);
+      if (field.updatedAt !== rawCore.updatedAt) throw new Error('Несогласованный снимок облака');
+      return field.data;
+    };
+    try {
+      rawCore.mistakesArray = readField('mistakes');
+      rawCore.topicFilters = readField('filters');
+      for (const { key } of SUBJECTS) cloudCards[key] = readField(`cs_${key}`);
+    } catch { return { stats: local, changed: false }; }
+  } else {
+    for (const s of SUBJECTS) {
+      const v = values[`cs_${s.key}`];
+      if (!v) continue;
+      try { cloudCards[s.key] = JSON.parse(v); } catch { /* пропускаем битые данные */ }
+    }
   }
+  const cloudCore = sanitizeStats(rawCore);
 
   const cloudNewer = cloudCore.updatedAt > local.updatedAt;
   const base = cloudNewer ? cloudCore : local;
@@ -172,7 +223,7 @@ export async function pullCloudStats(local) {
     isUnlimited: local.isUnlimited || cloudCore.isUnlimited, // безлимит не теряем
     bestCombo: Math.max(local.bestCombo, cloudCore.bestCombo),
     refClaimed: local.refClaimed || cloudCore.refClaimed,
-    cardStats: cloudNewer ? { ...local.cardStats, ...cloudCards } : { ...cloudCards, ...local.cardStats }
+    cardStats: cloudNewer ? cloudCards : local.cardStats
   };
   return { stats: sanitizeStats(merged), changed: cloudNewer };
 }

@@ -220,6 +220,8 @@ body, html {
 
 /* --- Экраны лимита / итогов / профиля --- */
 .limit-screen, .finish-screen { background: transparent; backdrop-filter: blur(0); }
+.limit-screen, .finish-screen { pointer-events: none; }
+.limit-card, .finish-card { pointer-events: auto; }
 .limit-card, .finish-card, .profile-card {
   background: #fff;
   border: 3px solid rgba(124, 92, 255, 0.18);

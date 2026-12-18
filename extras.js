@@ -151,7 +151,10 @@ export function isOutfitUnlocked(storage, outfit) {
 // ---------- тема ----------
 export function applyTheme(theme) {
   document.documentElement.setAttribute('data-theme', theme === 'dark' ? 'dark' : 'light');
-  try { window.Telegram?.WebApp?.setHeaderColor?.(theme === 'dark' ? '#15112e' : '#f3edff'); } catch { /* не критично */ }
+  const tg = window.Telegram?.WebApp;
+  if (tg?.platform && tg.platform !== 'unknown' && tg.isVersionAtLeast?.('6.1')) {
+    try { tg.setHeaderColor?.(theme === 'dark' ? '#15112e' : '#f3edff'); } catch { /* не критично */ }
+  }
 }
 
 // ---------- отсчёт до ЕГЭ ----------

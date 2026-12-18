@@ -1,18 +1,20 @@
 // Service worker: офлайн-режим. Сначала сеть (чтобы обновления доходили сразу), при её отсутствии — кэш.
-const CACHE = 'ege-tinder-v1';
+const CACHE = 'ege-tinder-v7';
 const CORE = [
-  './', './index.html', './style.css', './theme.css',
-  './app.js', './data.js', './storage.js', './mascot.js', './extras.js', './config.js'
+  './', './index.html', './style.css?v=16', './theme.css?v=9',
+  './app.js?v=28', './data.js?v=4', './storage.js?v=3', './mascot.js', './extras.js', './config.js',
+  './db/data_russian_language.js?v=3', './db/data_social_studies.js?v=3',
+  './db/data_math_profile.js?v=3', './db/data_math_basic.js?v=3', './db/data_history.js?v=3',
+  './db/data_biology.js?v=3', './db/data_informatics.js?v=3', './db/data_english.js?v=3'
 ];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE).catch(() => {})));
-  self.skipWaiting();
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
   e.waitUntil(
-    caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
+    caches.keys().then(keys => Promise.all(keys.filter(k => k.startsWith('ege-tinder-') && k !== CACHE).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -28,10 +30,15 @@ self.addEventListener('fetch', (e) => {
       .then(res => {
         if (res && res.ok) {
           const copy = res.clone();
-          caches.open(CACHE).then(c => c.put(req, copy));
+          e.waitUntil(caches.open(CACHE).then(c => c.put(req, copy)).catch(() => {}));
         }
         return res;
       })
-      .catch(() => caches.match(req).then(hit => hit || caches.match('./index.html')))
+      .catch(async () => {
+        const hit = await caches.match(req);
+        if (hit) return hit;
+        if (req.mode === 'navigate') return await caches.match('./index.html') || Response.error();
+        return Response.error();
+      })
   );
 });

@@ -1,11 +1,13 @@
-import { SUBJECTS, getSubjectMeta, loadSubjectDatabase } from './data.js?v=2';
+import { SUBJECTS, getSubjectMeta, loadSubjectDatabase } from './data.js?v=4';
 import { mountMascots, setMascot, setGlobalOutfit } from './mascot.js';
 import { playSound, confetti, showToast, checkAchievements, isOutfitUnlocked, OUTFITS, ACHIEVEMENTS, applyTheme, daysUntil, pluralDays } from './extras.js';
 import { CONFIG, PASSWORD_UNLOCK_ENABLED } from './config.js';
-import { loadLocalStats, persistStats, pullCloudStats } from './storage.js';
+import { loadLocalStats, persistStats, pullCloudStats } from './storage.js?v=3';
 
 // --- 1. ИНИЦИАЛИЗАЦИЯ TELEGRAM WEB APP ---
-const tg = window.Telegram?.WebApp;
+const telegramWebApp = window.Telegram?.WebApp;
+const tg = telegramWebApp && (telegramWebApp.initData || (telegramWebApp.platform && telegramWebApp.platform !== 'unknown'))
+  ? telegramWebApp : null;
 
 if (tg) {
   tg.ready();
@@ -116,7 +118,10 @@ const TAP_THRESHOLD = 8;
 const BATCH_SIZE = 5;
 
 // Гарантируем, что статистика всегда имеет правильную структуру
-let savedStats = loadLocalStats();
+const localStats = loadLocalStats();
+const restored = await pullCloudStats(localStats);
+let savedStats = restored.stats;
+if (savedStats !== localStats) persistStats(savedStats, { toCloud: !restored.changed, touch: false });
 
 let state = {
   currentTab: 'swipes',
@@ -145,7 +150,9 @@ let state = {
   crossedThreshold: false
 };
 
-const subjectCardsCache = new Map();
+let sessionVersion = 0;
+let subjectRequest = 0;
+let activePointerId = null;
 let comboToastTimer = null;
 
 function saveStatsToStorage() {
@@ -361,6 +368,10 @@ function incrementDailyCount() {
 
 function showLimitScreen() {
   resetBadges();
+  updateHeaderStats();
+  dom.footerControls.style.visibility = 'hidden';
+  const count = dom.limitScreen?.querySelector('.limit-subtitle b');
+  if (count) count.textContent = `${getDailyLimit()} карточек`;
   dom.limitScreen?.classList.remove('hidden');
 }
 
@@ -412,6 +423,7 @@ function normalizeCards(rawData, subjectKey) {
       taskId: item.taskId || `Задание ${idx + 1}`,
       theme: item.theme || 'ЕГЭ',
       content: item.content || item.question || '',
+      difficulty: item.difficulty,
       topicKey: hasTopic ? `${item.taskId || ''}|${item.theme || ''}` : null,
       topicLabel: hasTopic ? [item.taskId, item.theme].filter(Boolean).join(' · ') : null
     };
@@ -449,6 +461,12 @@ function buildTopics(cards) {
 
 const topicUI = { subjectKey: null, topics: [], selected: new Set() };
 
+function showStartScreen() {
+  dom.startScreen.classList.remove('hidden');
+  dom.startScreen.scrollTop = 0;
+  dom.startScreen.querySelector('.start-content').scrollTop = 0;
+}
+
 function renderTopicChips() {
   dom.topicChips.innerHTML = '';
   const total = state.currentSubjectData.length;
@@ -482,7 +500,10 @@ function renderTopicChips() {
 }
 
 async function startSession(subjectKey) {
+  const request = ++subjectRequest;
+  const mode = pendingMode;
   const rawData = await loadSubjectDatabase(subjectKey);
+  if (request !== subjectRequest || state.currentTab !== 'swipes') return;
   if (!rawData || !Array.isArray(rawData) || rawData.length === 0) {
     alert(`Не удалось загрузить базу: ${subjectKey}. Проверь файл в папке db/`);
     return;
@@ -491,7 +512,7 @@ async function startSession(subjectKey) {
   state.currentSubjectKey = subjectKey;
   state.currentSubjectData = normalizeCards(rawData, subjectKey);
 
-  if (pendingMode === 'exam') {
+  if (mode === 'exam') {
     beginExam(subjectKey);
     return;
   }
@@ -512,9 +533,13 @@ async function startSession(subjectKey) {
   renderTopicChips();
   dom.startScreen.classList.add('hidden');
   dom.topicScreen.classList.remove('hidden');
+  dom.topicScreen.scrollTop = 0;
+  dom.topicScreen.querySelector('.topic-content').scrollTop = 0;
+  dom.topicChips.scrollTop = 0;
 }
 
 function beginTraining(subjectKey, selectedKeys) {
+  sessionVersion++;
   stopExamTimer();
   dom.btnRestart?.classList.remove('hidden');
   const all = state.currentSubjectData;
@@ -535,6 +560,8 @@ function beginTraining(subjectKey, selectedKeys) {
   state.correctCount = 0;
   state.wrongCount = 0;
   state.skippedCount = 0;
+  state.combo = 0;
+  updateComboUI();
 
   if (dom.headerSubjectName) dom.headerSubjectName.textContent = getSubjectMeta(subjectKey).shortName;
 
@@ -552,14 +579,18 @@ function beginTraining(subjectKey, selectedKeys) {
 }
 
 function goBackToMenu() {
+  sessionVersion++;
+  subjectRequest++;
+  state.isDragging = false;
+  activePointerId = null;
   dom.topicScreen?.classList.add('hidden');
   stopExamTimer();
   dom.finishScreen?.classList.add('hidden');
   dom.btnRestart?.classList.remove('hidden');
-  if (state.sessionMode === 'exam' || state.sessionMode === 'exam-done') state.sessionMode = 'subject';
+  state.sessionMode = 'subject';
+  hideLimitScreen();
   state.hasActiveSubject = false;
   switchTab('swipes');
-  dom.startScreen.classList.remove('hidden');
   if (tg?.BackButton) {
     tg.BackButton.hide();
     tg.BackButton.offClick(goBackToMenu);
@@ -657,7 +688,7 @@ function loadNextBatch() {
       unseen = [...state.pool];
     }
     haptic.notify('success');
-    if (tg?.showAlert) tg.showAlert('Круг пройден! Начинаем новый — ошибки будут попадаться чаще.');
+    notify('Круг пройден! Начинаем новый — ошибки будут попадаться чаще.');
   }
 
   const batch = pickWeighted(unseen, BATCH_SIZE);
@@ -672,7 +703,11 @@ function loadNextBatch() {
 function renderCurrentCard() {
   if (!dom.card || state.cards.length === 0) return;
 
-  if (state.sessionMode === 'exam-done') return;
+  if (state.sessionMode === 'exam-done' || state.sessionMode === 'mistakes-done') return;
+
+  // Снимаем блокировку после завершённой анимации даже при исчерпанном лимите.
+  state.isAnimating = false;
+  state.isExplanationMode = false;
 
   if (state.sessionMode === 'exam') {
     hideLimitScreen();
@@ -681,6 +716,10 @@ function renderCurrentCard() {
       return;
     }
   } else {
+    if (state.sessionMode === 'mistakes' && state.currentIndex >= state.cards.length) {
+      finishMistakes();
+      return;
+    }
     if (isDailyLimitReached()) {
       showLimitScreen();
       return;
@@ -706,10 +745,11 @@ function renderCurrentCard() {
   dom.cardExplanation.classList.add('hidden');
   dom.footerControls.style.visibility = 'visible';
 
-  dom.cardTopic.textContent = `${cardData.taskId || 'ЕГЭ'} • ${cardData.theme || 'Тренировка'}`;
+  const difficultyLabel = ['','Базовый','Средний','Сложный'][cardData.difficulty] || '';
+  dom.cardTopic.textContent = [cardData.taskId || 'ЕГЭ', cardData.theme || 'Тренировка', difficultyLabel].filter(Boolean).join(' • ');
 
   const contentText = cardData.content || cardData.question || '';
-  const formattedWord = contentText.replace('..', '<span class="missing-dots">..</span>');
+  const formattedWord = escapeHtml(contentText).replace('..', '<span class="missing-dots">..</span>');
   dom.cardWord.innerHTML = formattedWord;
 
   dom.cardWord.classList.remove('medium-text', 'long-text');
@@ -758,8 +798,11 @@ function resetBadges() {
 
 // --- 5. ОБРАБОТКА ЖЕСТОВ ---
 function onPointerDown(e) {
+  if (!state.hasActiveSubject || state.currentTab !== 'swipes' || activePointerId !== null || e.button !== 0) return;
+  if (!dom.limitScreen.classList.contains('hidden') || !dom.finishScreen.classList.contains('hidden')) return;
   if (state.cards.length === 0 || state.isAnimating || state.isExplanationMode) return;
 
+  activePointerId = e.pointerId;
   state.isDragging = true;
   state.startX = e.clientX;
   state.startY = e.clientY;
@@ -770,6 +813,7 @@ function onPointerDown(e) {
 }
 
 function onPointerMove(e) {
+  if (e.pointerId !== activePointerId) return;
   if (!state.isDragging || state.isExplanationMode || state.isAnimating) return;
   const deltaX = e.clientX - state.startX;
   const deltaY = (e.clientY - state.startY) * 0.25;
@@ -802,7 +846,8 @@ function onPointerMove(e) {
 }
 
 function onPointerUp(e) {
-  if (!state.isDragging) return;
+  if (!state.isDragging || e.pointerId !== activePointerId) return;
+  activePointerId = null;
   state.isDragging = false;
   const absX = Math.abs(state.currentX);
   const absY = Math.abs(e.clientY - state.startY);
@@ -822,11 +867,25 @@ function onPointerUp(e) {
   }
 }
 
+function cancelDrag(e) {
+  if (!state.isDragging || (e && e.pointerId !== activePointerId)) return;
+  activePointerId = null;
+  state.isDragging = false;
+  resetBadges();
+  dom.card.style.transition = 'transform 0.3s ease';
+  dom.card.style.transform = 'translate3d(0, 0, 0) rotate(0deg)';
+}
+
+function canAnswer() {
+  return state.hasActiveSubject && state.currentTab === 'swipes' &&
+    !state.isAnimating && !state.isExplanationMode && !state.isDragging &&
+    dom.finishScreen.classList.contains('hidden');
+}
+
 // --- 6. ИГРОВАЯ ЛОГИКА ---
 function processChoice(direction) {
   try {
-    if (!state.hasActiveSubject || state.cards.length === 0) return;
-    if (state.isAnimating || state.isExplanationMode) return;
+    if (!canAnswer() || state.cards.length === 0) return;
 
     const cardData = state.cards[state.currentIndex];
     if (!cardData) return;
@@ -839,7 +898,13 @@ function processChoice(direction) {
       incrementDailyCount();
     }
 
+    if (state.sessionMode === 'exam' && Date.now() >= examDeadline) {
+      finishExam(true);
+      return;
+    }
+
     state.storage.totalSwipes++;
+    recordDailyActivity();
     const isCorrect = direction === cardData.correctAnswer;
     recordResult(cardData, isCorrect);
 
@@ -878,7 +943,9 @@ function handleCorrectAnswer(direction) {
   dom.card.style.transform = `translate3d(${flyX}px, 20px, 0) rotate(${flyRotate}deg)`;
   dom.card.style.opacity = '0';
 
+  const version = sessionVersion;
   setTimeout(() => {
+    if (version !== sessionVersion || state.sessionMode === 'exam-done') return;
     state.currentIndex++;
     renderCurrentCard();
   }, 380);
@@ -897,7 +964,9 @@ function handleWrongAnswer() {
   dom.card.style.transform = 'translate3d(0, 0, 0) rotate(0deg)';
   dom.card.classList.add('state-wrong', 'shake');
 
+  const version = sessionVersion;
   setTimeout(() => {
+    if (version !== sessionVersion || state.sessionMode === 'exam-done') return;
     dom.card.classList.remove('shake');
     if (state.sessionMode === 'exam') { examNext(); return; }
     showExplanationOverlay('wrong');
@@ -906,8 +975,7 @@ function handleWrongAnswer() {
 }
 
 function handleDontKnow() {
-  if (!state.hasActiveSubject || state.cards.length === 0) return;
-  if (state.isAnimating || state.isExplanationMode) return;
+  if (!canAnswer() || state.cards.length === 0) return;
 
   if (state.sessionMode === 'exam') { examSkip(); return; }
 
@@ -917,6 +985,9 @@ function handleDontKnow() {
   }
   state.skippedCount++;
   recordResult(state.cards[state.currentIndex], false);
+  recordDailyActivity();
+  state.combo = 0;
+  updateComboUI();
   saveStatsToStorage();
   incrementDailyCount();
 
@@ -1009,7 +1080,9 @@ function goToNextCard(e) {
   dom.card.style.transform = 'translate3d(0, -40px, 0) scale(0.92)';
   dom.card.style.opacity = '0';
 
+  const version = sessionVersion;
   setTimeout(() => {
+    if (version !== sessionVersion) return;
     state.currentIndex++;
     renderCurrentCard();
   }, 250);
@@ -1019,7 +1092,8 @@ function goToNextCard(e) {
 dom.card?.addEventListener('pointerdown', onPointerDown);
 window.addEventListener('pointermove', onPointerMove);
 window.addEventListener('pointerup', onPointerUp);
-window.addEventListener('pointercancel', onPointerUp);
+window.addEventListener('pointercancel', cancelDrag);
+window.addEventListener('blur', () => cancelDrag());
 
 dom.btnNext?.addEventListener('click', goToNextCard);
 //dom.cardExplanation?.addEventListener('click', goToNextCard);
@@ -1039,6 +1113,8 @@ function switchTab(tabName) {
     return;
   }
 
+  cancelDrag();
+  if (tabName !== 'swipes') subjectRequest++;
   state.currentTab = tabName;
   haptic.selection();
 
@@ -1051,11 +1127,12 @@ function switchTab(tabName) {
     dom.topicScreen?.classList.add('hidden');
   } else if (!state.hasActiveSubject) {
     dom.topicScreen?.classList.add('hidden');
-    dom.startScreen.classList.remove('hidden');
+    showStartScreen();
+  } else if (state.isExplanationMode || state.isAnimating || !dom.finishScreen.classList.contains('hidden')) {
+    // Сохраняем текущий разбор, анимацию или итоги при смене вкладки.
   } else if (state.sessionMode !== 'exam' && state.sessionMode !== 'exam-done' && isDailyLimitReached()) {
     showLimitScreen();
-  } else {
-    hideLimitScreen();
+  } else if (!dom.limitScreen.classList.contains('hidden')) {
     renderCurrentCard();
   }
 
@@ -1074,20 +1151,30 @@ function updateMistakesBadge() {
 }
 
 // --- 9. ЭКРАН «ОШИБКИ» ---
-function renderMistakesScreen() {
+let mistakeCardsCache = [];
+let mistakesRequest = 0;
+
+async function renderMistakesScreen() {
+  const request = ++mistakesRequest;
+  dom.btnPracticeMistakes?.classList.add('hidden');
+  dom.mistakesList.textContent = 'Загрузка ошибок…';
+  const ids = new Set(state.storage.mistakesArray);
+  const subjects = SUBJECTS.filter(subject => [...ids].some(id => id.startsWith(`${subject.key}_`)));
+  const cardsBySubject = await Promise.all(subjects.map(async subject => {
+    const raw = await loadSubjectDatabase(subject.key);
+    return Array.isArray(raw) ? normalizeCards(raw, subject.key).filter(card => ids.has(card.id)) : [];
+  }));
+  if (request !== mistakesRequest || state.currentTab !== 'mistakes') return;
+  mistakeCardsCache = cardsBySubject.flat();
+  const mistakeCards = mistakeCardsCache;
   dom.mistakesList.innerHTML = '';
-  const mistakeCards = state.currentSubjectData.filter(card =>
-    state.storage.mistakesArray.includes(card.id)
-  );
 
   dom.btnPracticeMistakes?.classList.toggle('hidden', mistakeCards.length === 0);
 
   if (mistakeCards.length === 0) {
     dom.mistakesList.innerHTML = `
       <div class="empty-state">
-        ${state.hasActiveSubject
-          ? '🎉 Нет неотработанных ошибок по этому предмету!<br>Продолжай решать карточки.'
-          : 'Выбери предмет во вкладке «Задания», чтобы увидеть ошибки по нему.'}
+        ${ids.size ? 'Не удалось загрузить сохранённые ошибки. Попробуй открыть вкладку снова.' : '🎉 Нет неотработанных ошибок!<br>Продолжай решать карточки.'}
       </div>
     `;
     return;
@@ -1100,12 +1187,12 @@ function renderMistakesScreen() {
     item.innerHTML = `
       <div class="mistake-header">
         <div>
-          <div class="mistake-word">${textTitle}</div>
-          <div class="mistake-theme">${card.taskId || 'Задание'} • ${card.theme || 'Тренировка'}</div>
+          <div class="mistake-word">${escapeHtml(textTitle)}</div>
+          <div class="mistake-theme">${escapeHtml(getSubjectMeta(card.subject).shortName)} • ${escapeHtml(card.taskId || 'Задание')} • ${escapeHtml(card.theme || 'Тренировка')}</div>
         </div>
         <button class="btn-learned" type="button">Я выучил ✓</button>
       </div>
-      <div class="mistake-explanation hidden">${card.explanation || ''}</div>
+      <div class="mistake-explanation hidden">${escapeHtml(card.explanation || '')}</div>
     `;
 
     item.addEventListener('click', () => {
@@ -1167,9 +1254,8 @@ function handleActivatePromo() {
       dom.promoMessage.className = 'promo-message success';
     }
 
-    hideLimitScreen();
-    renderProfileScreen();
-    tg?.showAlert?.('Безлимитный режим активирован! Карточки доступны без ограничений.');
+    afterLimitChange();
+    notify('Безлимитный режим активирован! Карточки доступны без ограничений.');
   } else {
     haptic.notify('error');
     if (dom.promoMessage) {
@@ -1223,18 +1309,52 @@ dom.btnFinishMenu?.addEventListener('click', () => {
 
 // Кнопка «Прорешать ошибки свайпами»
 dom.btnPracticeMistakes?.addEventListener('click', () => {
-  const mistakeCards = state.currentSubjectData.filter(card =>
+  const mistakeCards = mistakeCardsCache.filter(card =>
     state.storage.mistakesArray.includes(card.id)
   );
   if (mistakeCards.length === 0) return;
+  sessionVersion++;
+  subjectRequest++;
+  stopExamTimer();
+  state.hasActiveSubject = true;
   state.sessionMode = 'mistakes';
   state.cards = [...mistakeCards];
   shuffleArray(state.cards);
   state.currentIndex = 0;
   state.correctCount = 0;
   state.wrongCount = 0;
+  state.skippedCount = 0;
+  state.combo = 0;
+  state.isAnimating = false;
+  state.isExplanationMode = false;
+  state.isDragging = false;
+  activePointerId = null;
+  updateComboUI();
+  dom.finishScreen.classList.add('hidden');
+  dom.btnRestart.classList.add('hidden');
+  dom.headerSubjectName.textContent = 'Ошибки';
+  dom.startScreen.classList.add('hidden');
+  dom.topicScreen.classList.add('hidden');
+  if (tg?.BackButton) {
+    tg.BackButton.show();
+    tg.BackButton.onClick(goBackToMenu);
+  }
   switchTab('swipes');
+  renderCurrentCard();
 });
+
+function finishMistakes() {
+  state.sessionMode = 'mistakes-done';
+  hideLimitScreen();
+  updateHeaderStats();
+  dom.finishTitle.textContent = 'Работа над ошибками завершена!';
+  dom.finishSubtitle.textContent = `Пройдено карточек: ${state.cards.length}`;
+  dom.finalCorrect.textContent = state.correctCount;
+  dom.finalWrong.textContent = state.wrongCount;
+  dom.finalSkipped.textContent = state.skippedCount;
+  dom.footerControls.style.visibility = 'hidden';
+  dom.finishScreen.classList.remove('hidden');
+}
 
 // --- ПУШИСТИК: реакции ---
 let mascotTimer = null;
@@ -1255,8 +1375,10 @@ updateMistakesBadge();
 // ===================== НОВЫЕ ВОЗМОЖНОСТИ =====================
 
 function notify(message) {
-  if (tg?.showAlert) tg.showAlert(message);
-  else alert(message);
+  if (tg?.showAlert && tg.isVersionAtLeast?.('6.2')) {
+    try { tg.showAlert(message); return; } catch { /* используем уведомление приложения */ }
+  }
+  showToast(message, 'ℹ️');
 }
 
 // --- Фильтр тем: кнопки ---
@@ -1266,7 +1388,7 @@ dom.btnTopicStart?.addEventListener('click', () => {
 });
 dom.btnTopicBack?.addEventListener('click', () => {
   dom.topicScreen.classList.add('hidden');
-  dom.startScreen.classList.remove('hidden');
+  showStartScreen();
 });
 
 // --- Клавиатура: ← → Space / Enter (Telegram Desktop и браузер) ---
@@ -1318,10 +1440,11 @@ if (window.matchMedia?.('(hover: hover) and (pointer: fine)').matches) {
 // --- Бонус за приглашение / «Поделиться» ---
 function afterLimitChange() {
   renderProfileScreen();
-  if (!isDailyLimitReached()) {
-    hideLimitScreen();
-    if (state.hasActiveSubject && state.currentTab === 'swipes' && state.cards.length) {
+  if (!isDailyLimitReached() && !dom.limitScreen.classList.contains('hidden')) {
+    if (state.hasActiveSubject && state.cards.length && !state.isAnimating && !state.isExplanationMode) {
       renderCurrentCard();
+    } else {
+      hideLimitScreen();
     }
   }
 }
@@ -1436,21 +1559,12 @@ function refreshMonetizationUI() {
 dom.starsButtons.forEach(b => b.addEventListener('click', buyUnlimited));
 
 // --- Облачное сохранение: подтягиваем прогресс при старте ---
-(async function initCloudAndServer() {
+async function initCloudAndServer() {
   refreshMonetizationUI();
-  const { stats, changed } = await pullCloudStats(state.storage);
-  if (stats !== state.storage) {
-    state.storage = stats;
-    persistStats(state.storage, { toCloud: !changed });
-    checkAndResetDailyLimit();
-    updateMistakesBadge();
-    if (state.currentTab === 'profile') renderProfileScreen();
-    afterLimitChange();
-  }
   claimReferral();
   await syncServerUnlimited();
   refreshMonetizationUI();
-})();
+}
 
 // ===================== ЧАСТЬ 2: цели, достижения, экзамен, тема, звук =====================
 const $ = id => document.getElementById(id);
@@ -1533,7 +1647,7 @@ async function renderWeakTopics() {
   const list = $('weak-list');
   if (!list) return;
   const s = state.storage;
-  const key = `${s.totalSwipes}|${s.wrongAnswers}`;
+  const key = JSON.stringify(s.cardStats);
   if (weakCacheKey === key) return;
   weakCacheKey = key;
 
@@ -1554,6 +1668,7 @@ async function renderWeakTopics() {
     });
   }
 
+  if (weakCacheKey !== key) return;
   const rows = [...agg.values()]
     .filter(a => a.seen >= 3)
     .map(a => ({ ...a, acc: Math.max(0, 1 - a.miss / a.seen) }))
@@ -1723,6 +1838,7 @@ const EXAM_SIZE = 10;
 const EXAM_SECONDS = 300;
 let examTimerId = null;
 let examLeft = 0;
+let examDeadline = 0;
 
 function examAllowed() {
   return state.storage.isUnlimited || state.storage.examDay !== getTodayKey();
@@ -1752,6 +1868,7 @@ function beginExam(subjectKey) {
     notify('Мини-экзамен бесплатно доступен раз в день. Приходи завтра или сними лимит в профиле 🙂');
     return;
   }
+  sessionVersion++;
   stopExamTimer();
 
   const cards = [...state.currentSubjectData];
@@ -1778,6 +1895,7 @@ function beginExam(subjectKey) {
   dom.startScreen.classList.add('hidden');
   dom.topicScreen?.classList.add('hidden');
   dom.finishScreen?.classList.add('hidden');
+  hideLimitScreen();
 
   if (tg?.BackButton) {
     tg.BackButton.show();
@@ -1785,10 +1903,11 @@ function beginExam(subjectKey) {
   }
 
   examLeft = EXAM_SECONDS;
+  examDeadline = Date.now() + EXAM_SECONDS * 1000;
   $('exam-timer')?.classList.remove('hidden');
   updateExamTimerUI();
   examTimerId = setInterval(() => {
-    examLeft--;
+    examLeft = Math.max(0, Math.ceil((examDeadline - Date.now()) / 1000));
     updateExamTimerUI();
     if (examLeft <= 0) finishExam(true);
   }, 1000);
@@ -1803,9 +1922,13 @@ function examNext() {
 }
 
 function examSkip() {
+  if (Date.now() >= examDeadline) { finishExam(true); return; }
   const card = state.cards[state.currentIndex];
   if (!card) return;
   state.skippedCount++;
+  recordDailyActivity();
+  state.combo = 0;
+  updateComboUI();
   recordResult(card, false);
   saveStatsToStorage();
   haptic.impact('light');
@@ -1813,12 +1936,15 @@ function examSkip() {
   dom.card.style.transition = 'transform 0.25s ease-in, opacity 0.25s ease-in';
   dom.card.style.transform = 'translate3d(0, -40px, 0) scale(0.92)';
   dom.card.style.opacity = '0';
-  setTimeout(examNext, 250);
+  const version = sessionVersion;
+  setTimeout(() => { if (version === sessionVersion) examNext(); }, 250);
 }
 
 function finishExam(timeUp = false) {
   if (state.sessionMode !== 'exam') return;
   stopExamTimer();
+  examLeft = Math.max(0, Math.ceil((examDeadline - Date.now()) / 1000));
+  cancelDrag();
   state.sessionMode = 'exam-done';
 
   const s = state.storage;
@@ -1857,3 +1983,4 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
 // первичная отрисовка + проверка достижений за уже сделанный прогресс
 renderCountdown();
 evaluateProgress();
+initCloudAndServer();
