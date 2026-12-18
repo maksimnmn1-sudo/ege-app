@@ -28,8 +28,38 @@ function mouthPath(kind) {
   }
 }
 
-export function mascotSVG(mood = 'idle', { legs = true } = {}) {
+let globalOutfit = 'none';
+export function setGlobalOutfit(outfit) { globalOutfit = outfit || 'none'; }
+
+function outfitSVG(kind) {
+  switch (kind) {
+    case 'headphones':
+      return '<path d="M28 92 Q28 14 100 14 Q172 14 172 92" fill="none" stroke="#3a3550" stroke-width="9" stroke-linecap="round"/>' +
+             '<ellipse cx="26" cy="104" rx="14" ry="24" fill="#7c5cff" stroke="#fff" stroke-width="3"/>' +
+             '<ellipse cx="174" cy="104" rx="14" ry="24" fill="#7c5cff" stroke="#fff" stroke-width="3"/>';
+    case 'glasses':
+      return '<g fill="rgba(255,255,255,.18)" stroke="#2b1f55" stroke-width="4.5">' +
+             '<circle cx="72" cy="88" r="28"/><circle cx="128" cy="88" r="28"/></g>' +
+             '<path d="M100 86 L100 86" stroke="#2b1f55" stroke-width="4.5"/><path d="M99 84 Q100 80 101 84" stroke="#2b1f55" stroke-width="4.5" fill="none"/>';
+    case 'beanie':
+      return '<path d="M44 50 Q48 6 100 6 Q152 6 156 50 Q100 36 44 50Z" fill="#3b7bff" stroke="#fff" stroke-width="2.5"/>' +
+             '<ellipse cx="100" cy="47" rx="57" ry="9" fill="#fff"/>' +
+             '<circle cx="100" cy="6" r="9" fill="#fff"/>';
+    case 'crown':
+      return '<path d="M60 40 L68 8 L85 28 L100 2 L115 28 L132 8 L140 40 Z" fill="#ffd54a" stroke="#c98a00" stroke-width="3.5" stroke-linejoin="round"/>' +
+             '<circle cx="68" cy="8" r="4" fill="#ff5577"/><circle cx="100" cy="2" r="4.5" fill="#3b7bff"/><circle cx="132" cy="8" r="4" fill="#ff5577"/>';
+    case 'bow':
+      return '<path d="M100 170 L72 154 L72 186Z" fill="#ff5577" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/>' +
+             '<path d="M100 170 L128 154 L128 186Z" fill="#ff5577" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/>' +
+             '<circle cx="100" cy="170" r="7" fill="#d11c47" stroke="#fff" stroke-width="2"/>';
+    default:
+      return '';
+  }
+}
+
+export function mascotSVG(mood = 'idle', { legs = true, outfit } = {}) {
   const m = MOODS[mood] || MOODS.idle;
+  const wear = outfitSVG(outfit ?? globalOutfit);
   const id = `pf${++uid}`;
   const [px, py] = m.pupil;
 
@@ -98,6 +128,7 @@ export function mascotSVG(mood = 'idle', { legs = true } = {}) {
     <circle cx="100" cy="100" r="80" fill="url(#${id}-g)" filter="url(#${id}-f)"/>
     ${eye(72)}${eye(128)}
     ${brows}${blush}${mouthPath(m.mouth)}${tear}
+    ${wear}
   </g>
 </svg>`;
 }

@@ -26,6 +26,16 @@ export function defaultStats() {
     bonusCards: 0,
     refClaimed: false,
     shareDate: null,
+    dailyGoal: 5,
+    goalDoneDate: null,
+    achievements: {},
+    soundOn: true,
+    theme: 'light',
+    examDate: '2027-05-28',
+    outfit: 'none',
+    examsDone: 0,
+    examBestPct: 0,
+    examDay: null,
     updatedAt: 0
   };
 }
@@ -54,6 +64,16 @@ export function sanitizeStats(p) {
     bonusCards: num(p.bonusCards),
     refClaimed: p.refClaimed === true,
     shareDate: str(p.shareDate),
+    dailyGoal: [5, 10, 15, 20].includes(p.dailyGoal) ? p.dailyGoal : 5,
+    goalDoneDate: str(p.goalDoneDate),
+    achievements: obj(p.achievements),
+    soundOn: p.soundOn !== false,
+    theme: p.theme === 'dark' ? 'dark' : 'light',
+    examDate: str(p.examDate) ?? d.examDate,
+    outfit: str(p.outfit) ?? 'none',
+    examsDone: num(p.examsDone),
+    examBestPct: num(p.examBestPct),
+    examDay: str(p.examDay),
     updatedAt: num(p.updatedAt)
   };
 }

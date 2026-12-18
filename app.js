@@ -1,5 +1,6 @@
 import { SUBJECTS, getSubjectMeta, loadSubjectDatabase } from './data.js?v=2';
-import { mountMascots, setMascot } from './mascot.js';
+import { mountMascots, setMascot, setGlobalOutfit } from './mascot.js';
+import { playSound, confetti, showToast, checkAchievements, isOutfitUnlocked, OUTFITS, ACHIEVEMENTS, applyTheme, daysUntil, pluralDays } from './extras.js';
 import { CONFIG, PASSWORD_UNLOCK_ENABLED } from './config.js';
 import { loadLocalStats, persistStats, pullCloudStats } from './storage.js';
 
@@ -150,6 +151,7 @@ let comboToastTimer = null;
 function saveStatsToStorage() {
   persistStats(state.storage);
   updateMistakesBadge();
+  queueMicrotask(() => evaluateProgress());
 }
 
 function escapeHtml(value) {
@@ -353,10 +355,8 @@ function isDailyLimitReached() {
 
 function incrementDailyCount() {
   checkAndResetDailyLimit();
-  if (!state.storage.isUnlimited) {
-    state.storage.dailyCount++;
-    saveStatsToStorage();
-  }
+  state.storage.dailyCount++;
+  saveStatsToStorage();
 }
 
 function showLimitScreen() {
@@ -491,6 +491,11 @@ async function startSession(subjectKey) {
   state.currentSubjectKey = subjectKey;
   state.currentSubjectData = normalizeCards(rawData, subjectKey);
 
+  if (pendingMode === 'exam') {
+    beginExam(subjectKey);
+    return;
+  }
+
   const topics = buildTopics(state.currentSubjectData);
   if (topics.length < 2) {
     beginTraining(subjectKey, new Set());
@@ -510,6 +515,8 @@ async function startSession(subjectKey) {
 }
 
 function beginTraining(subjectKey, selectedKeys) {
+  stopExamTimer();
+  dom.btnRestart?.classList.remove('hidden');
   const all = state.currentSubjectData;
   const pool = selectedKeys.size > 0 ? all.filter(c => selectedKeys.has(c.topicKey)) : [...all];
   if (pool.length === 0) return;
@@ -546,6 +553,10 @@ function beginTraining(subjectKey, selectedKeys) {
 
 function goBackToMenu() {
   dom.topicScreen?.classList.add('hidden');
+  stopExamTimer();
+  dom.finishScreen?.classList.add('hidden');
+  dom.btnRestart?.classList.remove('hidden');
+  if (state.sessionMode === 'exam' || state.sessionMode === 'exam-done') state.sessionMode = 'subject';
   state.hasActiveSubject = false;
   switchTab('swipes');
   dom.startScreen.classList.remove('hidden');
@@ -562,14 +573,15 @@ function getStat(card) {
   return state.storage.cardStats?.[card.subject]?.[card.id] || null;
 }
 
-function setStat(card, streak, miss) {
+function setStat(card, streak, miss, seen) {
   state.storage.cardStats = state.storage.cardStats || {};
-  (state.storage.cardStats[card.subject] ||= {})[card.id] = [streak, miss];
+  (state.storage.cardStats[card.subject] ||= {})[card.id] = [streak, miss, seen];
 }
 
 function recordResult(card, correct) {
   if (!card) return;
-  let [streak, miss] = getStat(card) || [0, 0];
+  let [streak, miss, seen] = getStat(card) || [0, 0, 0];
+  seen = (seen ?? (streak + miss)) + 1;
 
   if (correct) {
     streak++;
@@ -583,7 +595,7 @@ function recordResult(card, correct) {
     // вернуть карточку в круг, чтобы она появилась в ближайших батчах
     state.seenCardIds.delete(card.id);
   }
-  setStat(card, streak, miss);
+  setStat(card, streak, miss, seen);
 }
 
 // Чем больше вес — тем чаще карточка попадает в батч
@@ -660,15 +672,24 @@ function loadNextBatch() {
 function renderCurrentCard() {
   if (!dom.card || state.cards.length === 0) return;
 
-  if (isDailyLimitReached()) {
-  showLimitScreen();
-  return;
-}
-hideLimitScreen();
+  if (state.sessionMode === 'exam-done') return;
 
-  if (state.currentIndex >= state.cards.length) {
-    loadNextBatch();
-    return;
+  if (state.sessionMode === 'exam') {
+    hideLimitScreen();
+    if (state.currentIndex >= state.cards.length) {
+      finishExam();
+      return;
+    }
+  } else {
+    if (isDailyLimitReached()) {
+      showLimitScreen();
+      return;
+    }
+    hideLimitScreen();
+    if (state.currentIndex >= state.cards.length) {
+      loadNextBatch();
+      return;
+    }
   }
 
   const cardData = state.cards[state.currentIndex];
@@ -810,11 +831,13 @@ function processChoice(direction) {
     const cardData = state.cards[state.currentIndex];
     if (!cardData) return;
 
-    if (isDailyLimitReached()) {
+    if (state.sessionMode !== 'exam') {
+      if (isDailyLimitReached()) {
         showLimitScreen();
         return;
+      }
+      incrementDailyCount();
     }
-    incrementDailyCount();
 
     state.storage.totalSwipes++;
     const isCorrect = direction === cardData.correctAnswer;
@@ -843,6 +866,7 @@ function handleCorrectAnswer(direction) {
   state.combo++;
   updateComboUI(true);
   reactMascot('happy');
+  onCorrectFx();
   updateHeaderStats();
   haptic.notify('success');
 
@@ -867,6 +891,7 @@ function handleWrongAnswer() {
   updateComboUI();
   updateHeaderStats();
   haptic.notify('error');
+  onWrongFx();
 
   dom.card.style.transition = 'transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1)';
   dom.card.style.transform = 'translate3d(0, 0, 0) rotate(0deg)';
@@ -874,6 +899,7 @@ function handleWrongAnswer() {
 
   setTimeout(() => {
     dom.card.classList.remove('shake');
+    if (state.sessionMode === 'exam') { examNext(); return; }
     showExplanationOverlay('wrong');
     state.isAnimating = false;
   }, 350);
@@ -882,6 +908,8 @@ function handleWrongAnswer() {
 function handleDontKnow() {
   if (!state.hasActiveSubject || state.cards.length === 0) return;
   if (state.isAnimating || state.isExplanationMode) return;
+
+  if (state.sessionMode === 'exam') { examSkip(); return; }
 
   if (isDailyLimitReached()) {
     showLimitScreen();
@@ -1024,7 +1052,7 @@ function switchTab(tabName) {
   } else if (!state.hasActiveSubject) {
     dom.topicScreen?.classList.add('hidden');
     dom.startScreen.classList.remove('hidden');
-  } else if (isDailyLimitReached()) {
+  } else if (state.sessionMode !== 'exam' && state.sessionMode !== 'exam-done' && isDailyLimitReached()) {
     showLimitScreen();
   } else {
     hideLimitScreen();
@@ -1100,6 +1128,7 @@ function renderMistakesScreen() {
 function renderProfileScreen() {
   checkAndResetDailyLimit();
   refreshMonetizationUI();
+  renderProfileExtras();
 
   const tgUser = tg?.initDataUnsafe?.user;
   if (tgUser?.first_name) {
@@ -1422,3 +1451,409 @@ dom.starsButtons.forEach(b => b.addEventListener('click', buyUnlimited));
   await syncServerUnlimited();
   refreshMonetizationUI();
 })();
+
+// ===================== ЧАСТЬ 2: цели, достижения, экзамен, тема, звук =====================
+const $ = id => document.getElementById(id);
+
+setGlobalOutfit(state.storage.outfit);
+applyTheme(state.storage.theme);
+mountMascots();
+
+function onCorrectFx() {
+  playSound('correct', state.storage);
+  if (state.combo > (state.storage.bestCombo || 0)) {
+    state.storage.bestCombo = state.combo;
+    saveStatsToStorage();
+  }
+  if (state.combo > 0 && state.combo % 5 === 0) {
+    confetti(0.8);
+    showToast(`Комбо x${state.combo}!`, '⚡');
+  }
+}
+
+function onWrongFx() {
+  playSound('wrong', state.storage);
+}
+
+// ---------- цель дня и достижения ----------
+function evaluateProgress() {
+  const s = state.storage;
+  const today = getTodayKey();
+  let changed = false;
+
+  if (s.dailyDate === today && s.dailyCount >= s.dailyGoal && s.goalDoneDate !== today) {
+    s.goalDoneDate = today;
+    changed = true;
+    showToast(`Цель дня выполнена: ${s.dailyGoal} карточек!`, '🎯');
+    playSound('win', s);
+    confetti(1.2);
+  }
+
+  const fresh = checkAchievements(s);
+  if (fresh.length) {
+    changed = true;
+    fresh.forEach(a => showToast(`${a.title}${a.outfit ? ' • новый наряд!' : ''}`, a.icon));
+    playSound('unlock', s);
+    confetti(0.7);
+  }
+
+  if (changed) persistStats(s);
+  if (state.currentTab === 'profile') renderProfileExtras();
+}
+
+// ---------- профиль: цель, отсчёт, наряды, достижения ----------
+function renderCountdown() {
+  const s = state.storage;
+  const d = daysUntil(s.examDate);
+  const text = $('exam-countdown-text');
+  const badge = $('exam-badge');
+
+  let msg;
+  if (d === null) msg = 'Укажи дату экзамена';
+  else if (d < 0) msg = 'Экзамен уже прошёл — удачи с результатами!';
+  else if (d === 0) msg = 'Сегодня экзамен! Ты справишься 💪';
+  else msg = `До экзамена: ${d} ${pluralDays(d)}`;
+
+  if (text) text.textContent = msg;
+  const input = $('exam-date-input');
+  if (input && input.value !== (s.examDate || '')) input.value = s.examDate || '';
+
+  if (badge) {
+    if (d !== null && d >= 0) {
+      badge.textContent = d === 0 ? '⏳ Сегодня ЕГЭ!' : `⏳ До ЕГЭ: ${d} ${pluralDays(d)}`;
+      badge.classList.remove('hidden');
+    } else {
+      badge.classList.add('hidden');
+    }
+  }
+}
+
+let weakCacheKey = null;
+async function renderWeakTopics() {
+  const list = $('weak-list');
+  if (!list) return;
+  const s = state.storage;
+  const key = `${s.totalSwipes}|${s.wrongAnswers}`;
+  if (weakCacheKey === key) return;
+  weakCacheKey = key;
+
+  const agg = new Map();
+  for (const subject of Object.keys(s.cardStats || {})) {
+    const raw = await loadSubjectDatabase(subject);
+    if (!Array.isArray(raw)) continue;
+    const meta = getSubjectMeta(subject);
+    normalizeCards(raw, subject).forEach(c => {
+      const st = s.cardStats[subject]?.[c.id];
+      if (!st) return;
+      const seen = st[2] ?? (st[0] + st[1]);
+      const label = `${meta.shortName}${c.topicLabel ? ' · ' + c.topicLabel : ''}`;
+      const a = agg.get(label) || { label, seen: 0, miss: 0 };
+      a.seen += seen;
+      a.miss += st[1];
+      agg.set(label, a);
+    });
+  }
+
+  const rows = [...agg.values()]
+    .filter(a => a.seen >= 3)
+    .map(a => ({ ...a, acc: Math.max(0, 1 - a.miss / a.seen) }))
+    .sort((a, b) => a.acc - b.acc)
+    .slice(0, 5);
+
+  if (!rows.length) {
+    list.innerHTML = '<div class="empty-state small">Реши ещё несколько карточек — и я покажу, что подтянуть.</div>';
+    return;
+  }
+  list.innerHTML = rows.map(r => {
+    const pct = Math.round(r.acc * 100);
+    const cls = pct < 50 ? 'bad' : pct < 80 ? 'mid' : 'good';
+    return `<div class="weak-row"><div class="weak-label">${escapeHtml(r.label)}</div>` +
+           `<div class="weak-bar ${cls}"><i style="width:${pct}%"></i></div><b>${pct}%</b></div>`;
+  }).join('');
+}
+
+function renderProfileExtras() {
+  const s = state.storage;
+
+  // цель дня
+  const used = s.dailyDate === getTodayKey() ? s.dailyCount : 0;
+  const done = Math.min(used, s.dailyGoal);
+  if ($('goal-text')) $('goal-text').textContent = `Сегодня: ${done} / ${s.dailyGoal}`;
+  if ($('goal-fill')) $('goal-fill').style.width = `${(done / s.dailyGoal) * 100}%`;
+  document.querySelectorAll('.goal-btn').forEach(b =>
+    b.classList.toggle('selected', Number(b.dataset.goal) === s.dailyGoal));
+
+  renderCountdown();
+  if (dom.profBestCombo) dom.profBestCombo.textContent = `⚡ x${s.bestCombo || 0}`;
+
+  // наряды
+  const row = $('outfit-row');
+  if (row) {
+    row.innerHTML = '';
+    OUTFITS.forEach(o => {
+      const unlocked = isOutfitUnlocked(s, o);
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'outfit-btn' + (s.outfit === o.id ? ' selected' : '') + (unlocked ? '' : ' locked');
+      b.title = unlocked ? o.title : `${o.title} — открой достижение`;
+      b.textContent = unlocked ? o.icon : '🔒';
+      b.addEventListener('click', () => {
+        if (!unlocked) {
+          const need = ACHIEVEMENTS.find(a => a.id === o.need);
+          showToast(`${o.title}: ${need ? need.title.toLowerCase() + ' — ' + need.desc.toLowerCase() : 'пока закрыто'}`, '🔒');
+          return;
+        }
+        s.outfit = o.id;
+        setGlobalOutfit(o.id);
+        persistStats(s);
+        mountMascots();
+        renderProfileExtras();
+        haptic.selection();
+      });
+      row.appendChild(b);
+    });
+  }
+
+  // достижения
+  const grid = $('ach-grid');
+  if (grid) {
+    const got = Object.keys(s.achievements || {}).length;
+    if ($('ach-count')) $('ach-count').textContent = `${got} / ${ACHIEVEMENTS.length}`;
+    grid.innerHTML = ACHIEVEMENTS.map(a => {
+      const ok = !!s.achievements?.[a.id];
+      return `<div class="ach ${ok ? 'got' : ''}" title="${escapeHtml(a.desc)}">` +
+             `<span class="ach-icon">${ok ? a.icon : '🔒'}</span>` +
+             `<span class="ach-title">${escapeHtml(a.title)}</span>` +
+             `<span class="ach-desc">${escapeHtml(a.desc)}</span></div>`;
+    }).join('');
+  }
+
+  if ($('toggle-sound')) $('toggle-sound').checked = s.soundOn !== false;
+  if ($('toggle-theme')) $('toggle-theme').checked = s.theme === 'dark';
+
+  renderWeakTopics();
+}
+
+document.querySelectorAll('.goal-btn').forEach(b => b.addEventListener('click', () => {
+  state.storage.dailyGoal = Number(b.dataset.goal);
+  state.storage.goalDoneDate = state.storage.goalDoneDate === getTodayKey() && state.storage.dailyCount >= state.storage.dailyGoal
+    ? state.storage.goalDoneDate : null;
+  saveStatsToStorage();
+  renderProfileExtras();
+  haptic.selection();
+}));
+
+$('exam-date-input')?.addEventListener('change', (e) => {
+  state.storage.examDate = e.target.value || null;
+  persistStats(state.storage);
+  renderCountdown();
+});
+
+$('toggle-sound')?.addEventListener('change', (e) => {
+  state.storage.soundOn = e.target.checked;
+  persistStats(state.storage);
+  playSound('correct', state.storage);
+});
+
+$('toggle-theme')?.addEventListener('change', (e) => {
+  state.storage.theme = e.target.checked ? 'dark' : 'light';
+  applyTheme(state.storage.theme);
+  persistStats(state.storage);
+});
+
+$('btn-author')?.addEventListener('click', () => {
+  const url = `https://t.me/${CONFIG.AUTHOR_USERNAME}`;
+  if (tg?.openTelegramLink) tg.openTelegramLink(url);
+  else window.open(url, '_blank');
+});
+
+// ---------- слабые темы: кнопка на экране выбора тем ----------
+$('btn-topic-weak')?.addEventListener('click', () => {
+  const weak = [];
+  topicUI.topics.forEach(t => {
+    let seen = 0, miss = 0;
+    state.currentSubjectData.filter(c => c.topicKey === t.key).forEach(c => {
+      const st = getStat(c);
+      if (!st) return;
+      seen += st[2] ?? (st[0] + st[1]);
+      miss += st[1];
+    });
+    if (seen >= 2 && miss / seen >= 0.3) weak.push(t.key);
+  });
+  if (!weak.length) {
+    showToast('Пока нет слабых тем — решай больше карточек, и я их найду', '🙂');
+    return;
+  }
+  topicUI.selected = new Set(weak);
+  renderTopicChips();
+});
+
+// ---------- режим на старте: тренировка / мини-экзамен ----------
+let pendingMode = 'train';
+document.querySelectorAll('.mode-btn').forEach(b => b.addEventListener('click', () => {
+  pendingMode = b.dataset.mode;
+  document.querySelectorAll('.mode-btn').forEach(x => x.classList.toggle('active', x === b));
+  const hint = $('mode-hint');
+  if (hint) {
+    hint.textContent = pendingMode === 'exam'
+      ? `📝 ${EXAM_SIZE} карточек за ${EXAM_SECONDS / 60} минут, без подсказок. Выбери предмет:`
+      : 'Выбери предмет для тренировки:';
+  }
+  haptic.selection();
+}));
+
+const BUBBLE_PHRASES = [
+  'Привет! Я Пушистик 👋<br>Поможем сдать ЕГЭ?',
+  'Давай разомнёмся? Пять карточек — и ты молодец!',
+  'Ошибки — это нормально. Я их запомню 😉',
+  'Не дай серии погаснуть 🔥',
+  'Хочешь проверить себя? Попробуй мини-экзамен 📝'
+];
+(function randomBubble() {
+  const el = document.querySelector('.speech-bubble');
+  if (!el) return;
+  const phrases = [...BUBBLE_PHRASES];
+  const d = daysUntil(state.storage.examDate);
+  if (d !== null && d > 0 && d <= 120) phrases.push(`До экзамена ${d} ${pluralDays(d)} — самое время!`);
+  el.innerHTML = phrases[Math.floor(Math.random() * phrases.length)];
+})();
+
+// ---------- МИНИ-ЭКЗАМЕН ----------
+const EXAM_SIZE = 10;
+const EXAM_SECONDS = 300;
+let examTimerId = null;
+let examLeft = 0;
+
+function examAllowed() {
+  return state.storage.isUnlimited || state.storage.examDay !== getTodayKey();
+}
+
+function formatTime(sec) {
+  const m = Math.floor(sec / 60);
+  const s = String(sec % 60).padStart(2, '0');
+  return `${m}:${s}`;
+}
+
+function updateExamTimerUI() {
+  const el = $('exam-timer');
+  if (!el) return;
+  el.textContent = `⏱ ${formatTime(Math.max(0, examLeft))}`;
+  el.classList.toggle('warn', examLeft <= 60);
+}
+
+function stopExamTimer() {
+  if (examTimerId) clearInterval(examTimerId);
+  examTimerId = null;
+  $('exam-timer')?.classList.add('hidden');
+}
+
+function beginExam(subjectKey) {
+  if (!examAllowed()) {
+    notify('Мини-экзамен бесплатно доступен раз в день. Приходи завтра или сними лимит в профиле 🙂');
+    return;
+  }
+  stopExamTimer();
+
+  const cards = [...state.currentSubjectData];
+  shuffleArray(cards);
+
+  state.pool = state.currentSubjectData;
+  state.cards = cards.slice(0, EXAM_SIZE);
+  state.currentIndex = 0;
+  state.sessionMode = 'exam';
+  state.hasActiveSubject = true;
+  state.isAnimating = false;
+  state.isExplanationMode = false;
+  state.isDragging = false;
+  state.correctCount = 0;
+  state.wrongCount = 0;
+  state.skippedCount = 0;
+  state.combo = 0;
+  updateComboUI();
+
+  state.storage.examDay = getTodayKey();
+  saveStatsToStorage();
+
+  if (dom.headerSubjectName) dom.headerSubjectName.textContent = `📝 ${getSubjectMeta(subjectKey).shortName}`;
+  dom.startScreen.classList.add('hidden');
+  dom.topicScreen?.classList.add('hidden');
+  dom.finishScreen?.classList.add('hidden');
+
+  if (tg?.BackButton) {
+    tg.BackButton.show();
+    tg.BackButton.onClick(goBackToMenu);
+  }
+
+  examLeft = EXAM_SECONDS;
+  $('exam-timer')?.classList.remove('hidden');
+  updateExamTimerUI();
+  examTimerId = setInterval(() => {
+    examLeft--;
+    updateExamTimerUI();
+    if (examLeft <= 0) finishExam(true);
+  }, 1000);
+
+  renderCurrentCard();
+}
+
+function examNext() {
+  if (state.sessionMode !== 'exam') return;
+  state.currentIndex++;
+  renderCurrentCard();
+}
+
+function examSkip() {
+  const card = state.cards[state.currentIndex];
+  if (!card) return;
+  state.skippedCount++;
+  recordResult(card, false);
+  saveStatsToStorage();
+  haptic.impact('light');
+  state.isAnimating = true;
+  dom.card.style.transition = 'transform 0.25s ease-in, opacity 0.25s ease-in';
+  dom.card.style.transform = 'translate3d(0, -40px, 0) scale(0.92)';
+  dom.card.style.opacity = '0';
+  setTimeout(examNext, 250);
+}
+
+function finishExam(timeUp = false) {
+  if (state.sessionMode !== 'exam') return;
+  stopExamTimer();
+  state.sessionMode = 'exam-done';
+
+  const s = state.storage;
+  const total = state.cards.length;
+  const correct = state.correctCount;
+  const answeredWrong = state.wrongCount;
+  const skipped = Math.max(0, total - correct - answeredWrong);
+  const pct = total ? Math.round((correct / total) * 100) : 0;
+  const spent = Math.min(EXAM_SECONDS, EXAM_SECONDS - Math.max(0, examLeft));
+
+  s.examsDone++;
+  s.examBestPct = Math.max(s.examBestPct, pct);
+  saveStatsToStorage();
+
+  dom.finishTitle.textContent = timeUp ? 'Время вышло ⏱' : 'Мини-экзамен завершён 📝';
+  dom.finishSubtitle.textContent = `Результат: ${correct} из ${total} (${pct}%) • время ${formatTime(spent)}`;
+  dom.finalCorrect.textContent = correct;
+  dom.finalWrong.textContent = answeredWrong;
+  dom.finalSkipped.textContent = skipped;
+  setMascot($('mascot-finish'), pct >= 70 ? 'happy' : pct >= 40 ? 'idle' : 'sad');
+  dom.btnRestart?.classList.add('hidden');
+
+  state.isAnimating = true;
+  resetBadges();
+  dom.footerControls.style.visibility = 'hidden';
+  dom.finishScreen.classList.remove('hidden');
+
+  if (pct >= 70) { playSound('win', s); confetti(1.3); } else { playSound('wrong', s); }
+}
+
+// ---------- офлайн (service worker) ----------
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  navigator.serviceWorker.register('./sw.js').catch(() => { /* офлайн необязателен */ });
+}
+
+// первичная отрисовка + проверка достижений за уже сделанный прогресс
+renderCountdown();
+evaluateProgress();

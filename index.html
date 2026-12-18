@@ -6,10 +6,11 @@
     <title>ЕГЭ Тиндер — Свайп-тренажёр</title>
     <!-- Подключение официального SDK Telegram WebApp -->
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <script>try{var __s=JSON.parse(localStorage.getItem('ege_tinder_stats_v1')||'{}');if(__s.theme==='dark')document.documentElement.setAttribute('data-theme','dark');}catch(e){}</script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css?v=16">
-    <link rel="stylesheet" href="theme.css?v=6">
+    <link rel="stylesheet" href="theme.css?v=8">
 </head>
 <body>
 
@@ -21,7 +22,12 @@
                 <div class="mascot mascot-lg pf-bob" data-mascot="idle"></div>
             </div>
             <h1>ЕГЭ Тиндер</h1>
-            <p>Выбери предмет для тренировки:</p>
+            <div class="exam-badge hidden" id="exam-badge"></div>
+            <div class="mode-switch">
+                <button class="mode-btn active" data-mode="train" type="button">🔥 Тренировка</button>
+                <button class="mode-btn" data-mode="exam" type="button">📝 Мини-экзамен</button>
+            </div>
+            <p id="mode-hint">Выбери предмет для тренировки:</p>
             <div class="start-streak-badge hidden" id="start-streak-badge"></div>
             <div class="subject-buttons">
                 <button class="subject-btn" data-subject="russian">Русский язык</button>
@@ -42,6 +48,7 @@
             <h2 id="topic-title" class="topic-title">Предмет</h2>
             <p>Выбери задания / темы для тренировки:</p>
             <div class="topic-chips" id="topic-chips"></div>
+            <button class="btn-weak" id="btn-topic-weak" type="button">🎯 Только слабые темы</button>
             <button class="btn-primary" id="btn-topic-start" type="button">Начать</button>
             <button class="btn-secondary" id="btn-topic-back" type="button">← К предметам</button>
         </div>
@@ -59,6 +66,7 @@
                         <span class="switch-label" id="header-subject-name">Предмет</span>
                     </button>
                     <div class="header-badges">
+                        <span class="exam-timer hidden" id="exam-timer">⏱ 5:00</span>
                         <span class="combo-badge hidden" id="header-combo" title="Комбо правильных ответов">⚡ x2</span>
                         <span class="streak-badge" id="header-streak" title="Серия дней подряд">🔥 <b id="header-streak-count">0</b></span>
                     </div>
@@ -196,6 +204,17 @@
                 <h2 id="profile-name" class="profile-name">Ученик ЕГЭ</h2>
                 <p class="profile-status" id="prof-daily-status">Сегодня пройдено: 0 / 5 карточек</p>
 
+                <div class="goal-box">
+                    <div class="goal-head"><b>🎯 Цель на день</b><span id="goal-text">Сегодня: 0 / 5</span></div>
+                    <div class="goal-bar"><i id="goal-fill"></i></div>
+                    <div class="goal-btns">
+                        <button class="goal-btn" data-goal="5" type="button">5</button>
+                        <button class="goal-btn" data-goal="10" type="button">10</button>
+                        <button class="goal-btn" data-goal="15" type="button">15</button>
+                        <button class="goal-btn" data-goal="20" type="button">20</button>
+                    </div>
+                </div>
+
                 <div class="profile-stats-grid">
                     <div class="profile-stat-box">
                         <span class="stat-value" id="prof-total">0</span>
@@ -213,6 +232,30 @@
                         <span class="stat-value combo-value" id="prof-best-combo">⚡ x0</span>
                         <span class="stat-label">Лучшее комбо</span>
                     </div>
+                </div>
+
+                <div class="section-box">
+                    <div class="section-title">⏳ Экзамен</div>
+                    <div class="countdown-row">
+                        <span id="exam-countdown-text">До экзамена</span>
+                        <input type="date" id="exam-date-input" class="date-input">
+                    </div>
+                    <p class="section-note">Дата примерная — поставь свою.</p>
+                </div>
+
+                <div class="section-box">
+                    <div class="section-title">📉 Что подтянуть</div>
+                    <div id="weak-list" class="weak-list"></div>
+                </div>
+
+                <div class="section-box">
+                    <div class="section-title">👕 Наряд Пушистика</div>
+                    <div class="outfit-row" id="outfit-row"></div>
+                </div>
+
+                <div class="section-box">
+                    <div class="section-title">🏅 Достижения <span id="ach-count" class="ach-count">0 / 0</span></div>
+                    <div class="ach-grid" id="ach-grid"></div>
                 </div>
 
                 <!-- Блок снятия дневного лимита по паролю -->
@@ -244,6 +287,13 @@
 
                 <button id="btn-share" class="btn-share" type="button">🎁 Пригласи друга: +10 карточек на сегодня</button>
 
+                <div class="section-box settings">
+                    <label class="switch-row"><span>🔊 Звуки</span><input type="checkbox" id="toggle-sound"><i class="switch"></i></label>
+                    <label class="switch-row"><span>🌙 Тёмная тема</span><input type="checkbox" id="toggle-theme"><i class="switch"></i></label>
+                </div>
+
+                <button id="btn-author" class="btn-secondary btn-author" type="button">💬 Написать автору</button>
+
                 <button id="btn-reset-progress" class="btn-danger" type="button">
                     🗑 Сбросить прогресс
                 </button>
@@ -268,6 +318,6 @@
     </div>
 
     <!-- 3. Подключение логики -->
-    <script type="module" src="app.js?v=20"></script>
+    <script type="module" src="app.js?v=22"></script>
 </body>
 </html>
