@@ -1,6 +1,9 @@
 // Настройки приложения. Заполни перед публикацией в Telegram.
 export const CONFIG = {
   // Бот, к которому привязан Mini App (без @). Нужен для реферальной ссылки «Поделиться».
+  // Публичная CSV-ссылка Google Таблицы (Файл → Поделиться → Опубликовать в интернете).
+  QUESTIONS_CSV_URL: 'https://docs.google.com/spreadsheets/d/e/2PACX-1vSFxgktisKhuMNptHvIhjAdVekII7s4O93UUPcShAg9gAJ4ZNMjghp6gUw_0xgByz5zousw9WY0UyII/pub?output=csv',
+
   BOT_USERNAME: 'unified_state_exam_tinder_bot',
   // Короткое имя Mini App из BotFather (/newapp). Если Mini App главный у бота — оставь пустым.
   MINI_APP_SHORT_NAME: '',

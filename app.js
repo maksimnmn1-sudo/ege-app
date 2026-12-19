@@ -1,8 +1,8 @@
-import { SUBJECTS, getSubjectMeta, loadSubjectDatabase } from './data.js?v=6';
+import { SUBJECTS, getSubjectMeta, loadSubjectDatabase } from './data.js?v=7';
 import { mountMascots, setMascot, setGlobalOutfit } from './mascot.js';
 import { playSound, confetti, showToast, checkAchievements, isOutfitUnlocked, OUTFITS, ACHIEVEMENTS, applyTheme, daysUntil, pluralDays } from './extras.js';
-import { CONFIG, PAYMENTS_ENABLED, PASSWORD_UNLOCK_ENABLED } from './config.js?v=4';
-import { loadLocalStats, persistStats, pullCloudStats } from './storage.js?v=6';
+import { CONFIG, PAYMENTS_ENABLED, PASSWORD_UNLOCK_ENABLED } from './config.js?v=5';
+import { loadLocalStats, persistStats, pullCloudStats } from './storage.js?v=7';
 import { initLegalDialog, LEGAL_VERSION } from './legal.js?v=2';
 
 // --- 1. ИНИЦИАЛИЗАЦИЯ TELEGRAM WEB APP ---
@@ -1127,7 +1127,7 @@ function showExplanationOverlay(mode) {
 
   if (hasInternalCapital) {
     dom.explanationWord.classList.remove('long-text');
-    dom.explanationWord.innerHTML = rawFullWord.replace(
+    dom.explanationWord.innerHTML = escapeHtml(rawFullWord).replace(
       /([а-яё])([А-ЯЁ]+)/g,
       '$1<span class="highlight-letter">$2</span>'
     );
