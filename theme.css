@@ -19,17 +19,17 @@
 * { font-family: 'Nunito', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
 
 .subject-dialog .subject-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; overflow-y: auto; padding: 3px; }
-.subject-option { display: flex; align-items: center; gap: 8px; padding: 11px 8px; min-height: 52px; border: 2px solid rgba(124,92,255,.25); border-radius: 14px; font-size: 13px; font-weight: 800; cursor: pointer; }
+.subject-option { display: flex; align-items: center; gap: 10px; padding: 9px 12px; min-height: 48px; font-size: 13px; font-weight: 800; cursor: pointer; }
 .subject-option:has(input:checked) { background: rgba(124,92,255,.15); border-color: var(--accent-color); }
 .subject-option span { min-width: 0; overflow-wrap: anywhere; }
 @media (max-width: 420px) {
   .subject-dialog .subject-options { grid-template-columns: 1fr; gap: 5px; }
-  .subject-option { min-height: 36px; padding: 5px 10px; }
+  .subject-option { min-height: 40px; padding: 5px 10px; }
 }
 @media (max-height: 650px) {
   .subject-dialog.legal-dialog { max-height: 94dvh; padding: 14px; }
 }
-.subject-option input { width: 18px; height: 18px; flex: 0 0 18px; accent-color: var(--accent-color); }
+.subject-option input { width: 18px; height: 18px; flex: 0 0 18px; margin: 0; accent-color: var(--accent-color); }
 .subject-dialog #btn-save-subjects:disabled { opacity: .48; cursor: default; }
 .subject-settings { text-align: left; }
 .mistake-filter-label { display: block; font-size: 12px; font-weight: 800; color: var(--hint-color); margin-bottom: 5px; }
@@ -149,21 +149,48 @@ body, html {
 .start-content h1 { font-size: 34px; font-weight: 900; letter-spacing: -0.5px; color: var(--accent-color); }
 .start-content p { color: var(--hint-color); font-weight: 700; margin-top: 4px; }
 
-.subject-btn {
-  background-color: var(--accent-color);
-  color: #fff;
-  border-radius: 20px;
-  font-weight: 800;
-  font-size: 16px;
-  padding: 15px 18px;
-  box-shadow: 0 5px 0 rgba(0, 0, 0, 0.18);
-  transition: transform 0.1s ease, box-shadow 0.1s ease;
+.subject-btn, .subject-option, .loading-banner {
+  color: var(--text-color);
+  background: var(--secondary-bg);
+  border: 2px solid rgba(124, 92, 255, .24);
+  border-radius: 18px;
+  box-shadow: 0 3px 0 rgba(86, 55, 190, .16);
 }
-.subject-btn:active { transform: translateY(4px); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.18); }
-.subject-btn[data-subject="russian"]      { background-color: #7c5cff; }
-.subject-btn[data-subject="social"]       { background-color: #ff7eb6; }
-.subject-btn[data-subject="math_profile"] { background-color: #3b7bff; }
-.subject-btn[data-subject="math_basic"]   { background-color: #ffb61e; color: #4a2f00; }
+.subject-btn {
+  font-weight: 800;
+  transition: transform .12s ease, box-shadow .12s ease, border-color .12s ease;
+}
+.subject-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(86, 55, 190, .16); }
+.subject-btn.loading { background: var(--bg-color); border-color: var(--accent-color); }
+
+.loading-banner {
+  position: fixed;
+  z-index: 1100;
+  bottom: calc(var(--tab-bar-space, 64px) + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 24px);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  font-size: 13px;
+  font-weight: 800;
+  pointer-events: none;
+}
+.loading-spinner {
+  flex: 0 0 16px;
+  height: 16px;
+  border: 2px solid rgba(124, 92, 255, .24);
+  border-top-color: var(--accent-color);
+  border-radius: 50%;
+  animation: loading-spin .8s linear infinite;
+}
+@keyframes loading-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .loading-spinner { animation: none; }
+}
 
 /* --- Шапка и статистика --- */
 .btn-change-subject, .streak-badge {
@@ -358,10 +385,6 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 3px solid 
 /* ===== Новые экраны: темы, шеринг, Stars ===== */
 .subject-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .subject-btn { font-size: 14px; padding: 14px 10px; }
-.subject-btn[data-subject="history"]     { background-color: #ff8a4c; }
-.subject-btn[data-subject="biology"]     { background-color: #25c28b; }
-.subject-btn[data-subject="informatics"] { background-color: #19b5d6; }
-.subject-btn[data-subject="english"]     { background-color: #e0558f; }
 .start-content { max-height: 100%; overflow-y: auto; }
 
 .topic-title { font-size: 26px; font-weight: 900; color: var(--accent-color); margin-bottom: 4px; }
