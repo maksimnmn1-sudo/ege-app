@@ -10,6 +10,7 @@ export const CONFIG = {
 
   // Cloudflare Worker проверяет Telegram ID и выдаёт оплаченный доступ.
   API_BASE: 'https://ege-tinder-payments.ege-tinder-tma.workers.dev',
+  API_FALLBACK: 'https://ege-tinder-payment-api.pages.dev',
   TRIAL_API_BASE: 'https://ege-tinder-payments.ege-tinder-tma.workers.dev',
 
   // Включается после развёртывания tgcloud/ на основном боте.

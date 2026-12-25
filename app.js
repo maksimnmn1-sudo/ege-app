@@ -1,8 +1,8 @@
-import { SUBJECTS, getSubjectMeta, loadSubjectDatabase } from './data.js?v=10';
+import { SUBJECTS, getSubjectMeta, loadSubjectDatabase } from './data.js?v=11';
 import { mountMascots, setMascot, setGlobalOutfit } from './mascot.js?v=2';
 import { playSound, confetti, showToast, checkAchievements, isOutfitUnlocked, OUTFITS, ACHIEVEMENTS, applyTheme, daysUntil, pluralDays } from './extras.js';
-import { CONFIG, PAYMENTS_ENABLED, PASSWORD_UNLOCK_ENABLED } from './config.js?v=7';
-import { loadLocalStats, persistStats, pullCloudStats } from './storage.js?v=11';
+import { CONFIG, PAYMENTS_ENABLED, PASSWORD_UNLOCK_ENABLED } from './config.js?v=8';
+import { loadLocalStats, persistStats, pullCloudStats } from './storage.js?v=12';
 import { initLegalDialog, LEGAL_VERSION } from './legal.js?v=3';
 
 // --- 1. ИНИЦИАЛИЗАЦИЯ TELEGRAM WEB APP ---
@@ -1828,15 +1828,56 @@ async function apiPost(endpoint, body = {}) {
   return postWorker(CONFIG.API_BASE, endpoint, body);
 }
 
+class WorkerConnectionError extends Error {}
+
+const workerConnections = new Map();
+async function workerFetch(url, options = {}, timeout = 12000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeout);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal, credentials: 'omit', cache: 'no-store' });
+  } catch {
+    throw new WorkerConnectionError('Нет связи с сервисом оплаты. Проверь интернет и открой приложение заново.');
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function selectWorker(base) {
+  if (!CONFIG.API_FALLBACK || base !== CONFIG.API_BASE) return Promise.resolve(base);
+  if (!workerConnections.has(base)) {
+    const connection = (async () => {
+      for (const candidate of [base, CONFIG.API_FALLBACK]) {
+        try {
+          const response = await workerFetch(`${candidate}/health`, {}, 3300);
+          if (response.ok && (await response.json()).configured === true) return candidate;
+        } catch { /* try the next address */ }
+      }
+      throw new WorkerConnectionError('Нет связи с сервисом оплаты. Можно оформить подписку в чате бота.');
+    })();
+    workerConnections.set(base, connection);
+    connection.catch(() => workerConnections.delete(base));
+  }
+  return workerConnections.get(base);
+}
+
 async function postWorker(base, endpoint, body = {}) {
   if (!tg?.initData) throw new Error('Открой Mini App внутри Telegram.');
-  const res = await fetch(`${base}/api/${endpoint}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ initData: tg?.initData || '', ...body }),
-    signal: AbortSignal.timeout(15000)
-  });
+  let res;
+  try {
+    const address = await selectWorker(base);
+    res = await workerFetch(`${address}/api/${endpoint}`, {
+      method: 'POST',
+      // The Worker reads the JSON body without requiring a CORS preflight.
+      headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
+      body: JSON.stringify({ initData: tg.initData, ...body })
+    });
+  } catch (error) {
+    workerConnections.delete(base);
+    throw error; // A lost response can follow a successful write. Do not retry it automatically.
+  }
   if (!res.ok) {
+    if (res.status >= 500) workerConnections.delete(base);
     const error = await res.json().catch(() => ({}));
     throw new Error(error.message || `HTTP ${res.status}`);
   }
@@ -1890,6 +1931,11 @@ async function buyUnlimited() {
   } catch (e) {
     purchaseInProgress = false;
     refreshMonetizationUI();
+    if (e instanceof WorkerConnectionError) {
+      switchTab('profile');
+      notify('Приложение не смогло связаться с оплатой. Попробуй «Оформить в чате бота» в профиле.');
+      return;
+    }
     notify(e.message || 'Не удалось создать счёт. Попробуй позже.');
   }
 }
@@ -1907,6 +1953,7 @@ function refreshMonetizationUI() {
   const codes = document.getElementById('subscription-codes');
   const details = document.getElementById('subscription-details');
   details.classList.toggle('hidden', !PAYMENTS_ENABLED);
+  document.getElementById('btn-stars-bot').classList.toggle('hidden', !PAYMENTS_ENABLED || billingActive);
   billing.classList.toggle('hidden', !billingActive);
   if (billingActive) billing.textContent = renewalActive
     ? `Следующее списание: ${new Date(subscriptionStatus.nextChargeAt).toLocaleDateString('ru-RU')}`
@@ -1922,6 +1969,11 @@ function refreshMonetizationUI() {
     : 'Пробный промокод открывает 5 дней по 40 карточек в день. Введи код внутри Telegram.';
 }
 dom.starsButtons.forEach(b => b.addEventListener('click', buyUnlimited));
+document.getElementById('btn-stars-bot').addEventListener('click', event => {
+  if (!tg?.openTelegramLink) return;
+  event.preventDefault();
+  tg.openTelegramLink(event.currentTarget.href);
+});
 document.getElementById('btn-cancel-renewal').addEventListener('click', async () => {
   if (!PAYMENTS_ENABLED || !subscriptionStatus?.renewalActive) return;
   const message = 'Отключить автопродление? Уже оплаченные коды и дни останутся доступны.';
