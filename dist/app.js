@@ -1,8 +1,8 @@
-import { SUBJECTS, getSubjectMeta, loadSubjectDatabase } from './data.js?v=7';
+import { SUBJECTS, getSubjectMeta, loadSubjectDatabase } from './data.js?v=8';
 import { mountMascots, setMascot, setGlobalOutfit } from './mascot.js';
 import { playSound, confetti, showToast, checkAchievements, isOutfitUnlocked, OUTFITS, ACHIEVEMENTS, applyTheme, daysUntil, pluralDays } from './extras.js';
 import { CONFIG, PAYMENTS_ENABLED, PASSWORD_UNLOCK_ENABLED } from './config.js?v=5';
-import { loadLocalStats, persistStats, pullCloudStats } from './storage.js?v=7';
+import { loadLocalStats, persistStats, pullCloudStats } from './storage.js?v=8';
 import { initLegalDialog, LEGAL_VERSION } from './legal.js?v=2';
 
 // --- 1. ИНИЦИАЛИЗАЦИЯ TELEGRAM WEB APP ---
@@ -156,6 +156,18 @@ let state = {
 
 let sessionVersion = 0;
 let subjectRequest = 0;
+const loadingBanner = document.getElementById('loading-banner');
+const loadingText = document.getElementById('loading-text');
+
+function showLoading(message = '', subjectKey = null) {
+  loadingText.textContent = message;
+  loadingBanner.classList.toggle('hidden', !message);
+  for (const button of dom.subjectButtons) {
+    const busy = button.dataset.subject === subjectKey;
+    button.classList.toggle('loading', busy);
+    button.setAttribute('aria-busy', String(busy));
+  }
+}
 let activePointerId = null;
 let comboToastTimer = null;
 let subscriptionStatus = null;
@@ -413,13 +425,19 @@ function pickWrongIndex(options, correctIdx) {
   return wrong[Math.floor(Math.random() * wrong.length)];
 }
 
-// Для карточек с массивом options: при КАЖДОМ показе берём случайный неверный
-// вариант и случайно расставляем ответы влево/вправо.
+// В каждой шестёрке вариантов правильный ответ одинаково часто слева и справа.
+const answerSides = [];
 function rerollChoice(card) {
-  if (!card || !Array.isArray(card.allOptions)) return;
-  const correctText = String(card.allOptions[card.correctIdx]);
-  const wrongText = String(card.allOptions[pickWrongIndex(card.allOptions, card.correctIdx)]);
-  const correctLeft = Math.random() < 0.5;
+  if (card?.type !== 'choice') return;
+  const hasOptions = Array.isArray(card.allOptions);
+  const correctText = hasOptions ? String(card.allOptions[card.correctIdx]) : card.options[card.correctAnswer];
+  const wrongText = hasOptions ? String(card.allOptions[pickWrongIndex(card.allOptions, card.correctIdx)])
+    : card.options[card.correctAnswer === 'left' ? 'right' : 'left'];
+  if (!answerSides.length) {
+    answerSides.push(true, true, true, false, false, false);
+    shuffleArray(answerSides);
+  }
+  const correctLeft = answerSides.pop();
   card.options = {
     left: correctLeft ? correctText : wrongText,
     right: correctLeft ? wrongText : correctText
@@ -580,12 +598,21 @@ function renderTopicChips() {
 
 async function startSession(subjectKey) {
   if (!state.storage.selectedSubjects.includes(subjectKey)) return;
+  if ([...dom.subjectButtons].some(button => button.dataset.subject === subjectKey && button.classList.contains('loading'))) return;
   const request = ++subjectRequest;
   const mode = pendingMode;
-  const rawData = await loadSubjectDatabase(subjectKey);
+  showLoading(`Загружаем задания · ${getSubjectMeta(subjectKey).name}…`, subjectKey);
+  let rawData;
+  try {
+    rawData = await loadSubjectDatabase(subjectKey);
+  } catch (error) {
+    console.warn('Не удалось загрузить предмет', error);
+  } finally {
+    if (request === subjectRequest) showLoading();
+  }
   if (request !== subjectRequest || state.currentTab !== 'swipes') return;
-  if (!rawData || !Array.isArray(rawData) || rawData.length === 0) {
-    alert(`Не удалось загрузить базу: ${subjectKey}. Проверь файл в папке db/`);
+  if (!Array.isArray(rawData) || rawData.length === 0) {
+    notify('Не удалось загрузить задания. Попробуй выбрать предмет ещё раз.');
     return;
   }
 
@@ -661,6 +688,7 @@ function beginTraining(subjectKey, selectedKeys) {
 function goBackToMenu() {
   sessionVersion++;
   subjectRequest++;
+  showLoading();
   state.isDragging = false;
   activePointerId = null;
   dom.topicScreen?.classList.add('hidden');
@@ -1197,7 +1225,10 @@ function switchTab(tabName) {
   }
 
   cancelDrag();
-  if (tabName !== 'swipes') subjectRequest++;
+  if (tabName !== 'swipes') {
+    subjectRequest++;
+    showLoading();
+  }
   state.currentTab = tabName;
   haptic.selection();
 
@@ -1327,7 +1358,7 @@ function renderProfileScreen() {
 
   if (isUnlimited) {
     const text = PAYMENTS_ENABLED
-      ? `✨ Безлимит до ${new Date(subscriptionStatus.unlimitedUntil).toLocaleDateString('ru-RU')}`
+      ? (subscriptionStatus.ownerAccess ? '✨ Безлимит владельца' : `✨ Безлимит до ${new Date(subscriptionStatus.unlimitedUntil).toLocaleDateString('ru-RU')}`)
       : '✨ Безлимит активен';
     if (dom.profDailyStatus) dom.profDailyStatus.textContent = text;
     dom.promoActiveBadge.textContent = text;
@@ -1354,7 +1385,7 @@ async function handleActivatePromo() {
       subscriptionStatus = status;
       dom.promoInput.value = '';
       haptic.notify('success');
-      dom.promoMessage.textContent = `Код активирован! Безлимит до ${new Date(status.unlimitedUntil).toLocaleDateString('ru-RU')}.`;
+      dom.promoMessage.textContent = `Код активирован! Безлимит до ${new Date(status.paidUntil || status.unlimitedUntil).toLocaleDateString('ru-RU')}.`;
       dom.promoMessage.className = 'promo-message success';
       afterLimitChange();
     } catch (error) {
@@ -1683,7 +1714,8 @@ async function apiPost(endpoint, body = {}) {
   const res = await fetch(`${CONFIG.API_BASE}/api/${endpoint}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ initData: tg?.initData || '', ...body })
+    body: JSON.stringify({ initData: tg?.initData || '', ...body }),
+    signal: AbortSignal.timeout(15000)
   });
   if (!res.ok) {
     const error = await res.json().catch(() => ({}));
@@ -2215,5 +2247,6 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
 renderCountdown();
 evaluateProgress();
 renderSelectedSubjects();
+showLoading();
 if (!state.storage.selectedSubjects.length) openSubjectSelection();
 initCloudAndServer();

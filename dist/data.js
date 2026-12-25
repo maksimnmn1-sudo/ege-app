@@ -47,7 +47,7 @@ async function loadBundledDatabase(subjectKey) {
 
 
 // CSV с экранированными кавычками и переносами строк внутри ячеек.
-export function parseQuestionsCsv(text) {
+export function parseQuestionsCsv(text, subjectKey) {
   const rows = [];
   let row = [], cell = '', quoted = false;
   text = text.replace(/^\uFEFF/, '');
@@ -66,15 +66,28 @@ export function parseQuestionsCsv(text) {
   }
   if (quoted) throw new Error('Незакрытые кавычки в CSV');
   if (cell || row.length) { row.push(cell); rows.push(row); }
-  const header = rows.shift() || [];
+  let header = rows.shift() || [];
+  if (subjectKey) {
+    const labels = {
+      'ID задания': 'id', 'Номер задания': 'taskId', 'Тема': 'theme', 'Сложность (1–3)': 'difficulty',
+      'Тип задания': 'type', 'Условие задания': 'question', 'Инструкция': 'instruction',
+      'Правильное написание': 'fullWord', 'Вариант 1': 'answer1', 'Вариант 2': 'answer2',
+      'Вариант 3': 'answer3', 'Вариант 4': 'answer4', 'Номер верного варианта': 'correct',
+      'Объяснение': 'explanation', 'Статус': 'status'
+    };
+    header = header.map(label => labels[label] || label);
+    if (!header.includes('status')) throw new Error('Нет столбца статуса');
+  }
   const required = ['subject','id','taskId','theme','difficulty','type','question','instruction','fullWord','answer1','answer2','answer3','answer4','correct','explanation'];
-  if (required.some(key => !header.includes(key))) throw new Error('Неверные столбцы таблицы');
+  if (required.some(key => !(subjectKey && key === 'subject') && !header.includes(key))) throw new Error('Неверные столбцы таблицы');
   const subjects = Object.fromEntries(SUBJECTS.map(({ key }) => [key, []]));
   const ids = new Set();
   for (const [index, values] of rows.entries()) {
     if (values.every(value => !value.trim())) continue;
     const r = Object.fromEntries(header.map((key, i) => [key, values[i] ?? '']));
-    const subject = r.subject.trim();
+    if (subjectKey && r.status.trim() !== 'Готово') continue;
+    const subject = subjectKey || r.subject.trim();
+    const type = subjectKey ? ({ 'Верно / неверно': 'binary', 'Два варианта': 'choice', 'Несколько вариантов': 'multiple' })[r.type.trim()] : r.type;
     const id = r.id.trim();
     const fail = () => { throw new Error('Ошибка задания в строке ' + (index + 2)); };
     if (!Object.hasOwn(subjects, subject) || !id || ids.has(subject + ':' + id) || !r.question.trim() || !r.explanation.trim()) fail();
@@ -88,57 +101,65 @@ export function parseQuestionsCsv(text) {
       card.difficulty = Number(r.difficulty);
       if (![1, 2, 3].includes(card.difficulty)) fail();
     }
-    if (r.type === 'binary') {
+    if (type === 'binary') {
       if (![1, 2].includes(correct)) fail();
       Object.assign(card, { content: r.question, type: 'binary', correctAnswer: correct === 1 ? 'left' : 'right' });
-    } else if (r.type === 'choice') {
+    } else if (type === 'choice') {
       if (![1, 2].includes(correct) || !answers[0].trim() || !answers[1].trim() || answers[0] === answers[1]) fail();
       Object.assign(card, { content: r.question, type: 'choice', options: { left: answers[0], right: answers[1] }, correctAnswer: correct === 1 ? 'left' : 'right' });
-    } else if (r.type === 'multiple') {
+    } else if (type === 'multiple') {
       while (answers.length && !answers.at(-1).trim()) answers.pop();
       if (answers.length < 2 || answers.some(a => !a.trim()) || new Set(answers).size !== answers.length || !Number.isInteger(correct) || correct < 1 || correct > answers.length) fail();
       Object.assign(card, { question: r.question, options: answers, correct: correct - 1 });
     } else fail();
     subjects[subject].push(card);
   }
-  if (Object.values(subjects).some(cards => !cards.length)) throw new Error('В таблице отсутствуют предметы');
+  if ((subjectKey ? [subjects[subjectKey]] : Object.values(subjects)).some(cards => !cards?.length)) throw new Error('В таблице отсутствуют предметы');
   return subjects;
 }
 
-let onlineQuestions = null;
-let lastCheck = 0;
-let pendingRefresh = null;
+const SUBJECT_GIDS = {
+  russian: '1122265711', social: '1359979237', math_profile: '107691916', math_basic: '1509393588',
+  history: '283523127', biology: '1890755123', informatics: '528726282', english: '634718276'
+};
+const subjectCache = new Map();
 const REFRESH_INTERVAL = 60_000;
 
-async function getOnlineQuestions() {
-  const url = CONFIG.QUESTIONS_CSV_URL;
-  if (!url) return null;
-  if (pendingRefresh) return pendingRefresh;
-  if (Date.now() - lastCheck < REFRESH_INTERVAL) return onlineQuestions;
-  lastCheck = Date.now();
-  pendingRefresh = (async () => {
-    const cacheKey = 'ege-tinder-questions-csv:' + url;
+async function getOnlineQuestions(subjectKey) {
+  if (!CONFIG.QUESTIONS_CSV_URL) return null;
+  let cache = subjectCache.get(subjectKey);
+  if (!cache) {
+    cache = { cards: null, checkedAt: 0, pending: null };
+    subjectCache.set(subjectKey, cache);
+  }
+  if (cache.pending) return cache.pending;
+  if (Date.now() - cache.checkedAt < REFRESH_INTERVAL) return cache.cards;
+  cache.checkedAt = Date.now();
+  cache.pending = (async () => {
+    const address = new URL(CONFIG.QUESTIONS_CSV_URL);
+    if (address.protocol !== 'https:' || address.hostname !== 'docs.google.com') return null;
+    address.searchParams.set('gid', SUBJECT_GIDS[subjectKey]);
+    const cacheKey = 'ege-tinder-questions-csv:' + address;
     try {
-      const address = new URL(url);
-      if (address.protocol !== 'https:' || address.hostname !== 'docs.google.com') throw new Error('Неверный адрес Google Таблицы');
-      const response = await fetch(address, { cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(8000) });
+      const response = await fetch(address, { cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(6000) });
       if (!response.ok) throw new Error('HTTP ' + response.status);
       const csv = await response.text();
-      onlineQuestions = parseQuestionsCsv(csv);
+      cache.cards = parseQuestionsCsv(csv, subjectKey)[subjectKey];
       try { localStorage.setItem(cacheKey, csv); } catch { /* хранилище недоступно */ }
     } catch (error) {
-      console.warn('Google Таблица недоступна, используем сохранённые задания:', error.message);
-      if (!onlineQuestions) {
-        try { onlineQuestions = parseQuestionsCsv(localStorage.getItem(cacheKey) || ''); } catch { /* используем встроенную базу */ }
+      console.warn('Лист предмета недоступен:', error.message);
+      if (!cache.cards) {
+        try { cache.cards = parseQuestionsCsv(localStorage.getItem(cacheKey) || '', subjectKey)[subjectKey]; }
+        catch { /* используем встроенную базу */ }
       }
     }
-    return onlineQuestions;
+    return cache.cards;
   })();
-  try { return await pendingRefresh; } finally { pendingRefresh = null; }
+  try { return await cache.pending; } finally { cache.pending = null; }
 }
 
 export async function loadSubjectDatabase(subjectKey) {
-  if (!SUBJECTS.some(subject => subject.key === subjectKey)) return [];
-  const remote = await getOnlineQuestions();
-  return remote ? structuredClone(remote[subjectKey]) : loadBundledDatabase(subjectKey);
+  if (!Object.hasOwn(SUBJECT_GIDS, subjectKey)) return [];
+  const remote = await getOnlineQuestions(subjectKey);
+  return remote ? structuredClone(remote) : loadBundledDatabase(subjectKey);
 }
