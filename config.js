@@ -8,14 +8,13 @@ export const CONFIG = {
   // Короткое имя Mini App из BotFather (/newapp). Если Mini App главный у бота — оставь пустым.
   MINI_APP_SHORT_NAME: '',
 
-  // Адрес твоего бэкенда (см. BACKEND.md). Если пусто — оплата Stars отключена,
-  // а безлимит работает по паролю (небезопасно: пароль виден в коде).
-  API_BASE: '',
+  // Cloudflare Worker проверяет Telegram ID и выдаёт оплаченный доступ.
+  API_BASE: 'https://ege-tinder-payments.ege-tinder-tma.workers.dev',
   TRIAL_API_BASE: 'https://ege-tinder-payments.ege-tinder-tma.workers.dev',
 
   // Включается после развёртывания tgcloud/ на основном боте.
   PAYMENTS_SERVERLESS: false,
-  MONTHLY_PRICE_STARS: 185,
+  MONTHLY_PRICE_STARS: 1,
 
   // Отдельный бот поддержки (без @). Если пусто, используется BOT_USERNAME.
   SUPPORT_BOT_USERNAME: 'ege_tinder_support_bot',
@@ -24,7 +23,7 @@ export const CONFIG = {
   SHARE_BONUS: 10,
 
   // Тестовая разблокировка для версии без бэкенда.
-  ALLOW_PASSWORD_UNLOCK: true
+  ALLOW_PASSWORD_UNLOCK: false
 };
 
 export const PAYMENTS_ENABLED = !!(CONFIG.PAYMENTS_SERVERLESS || CONFIG.API_BASE);

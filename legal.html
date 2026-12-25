@@ -9,7 +9,7 @@
 <body class="legal-page">
     <main id="document" class="legal-document"></main>
     <script type="module">
-        import { renderLegalDocument } from './legal.js?v=2';
+        import { renderLegalDocument } from './legal.js?v=3';
         const kind = new URLSearchParams(location.search).get('doc') === 'offer' ? 'offer' : 'privacy';
         renderLegalDocument(document.getElementById('document'), kind);
     </script>
