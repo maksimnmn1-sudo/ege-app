@@ -11,6 +11,7 @@ export const CONFIG = {
   // Адрес твоего бэкенда (см. BACKEND.md). Если пусто — оплата Stars отключена,
   // а безлимит работает по паролю (небезопасно: пароль виден в коде).
   API_BASE: '',
+  TRIAL_API_BASE: 'https://ege-tinder-payments.ege-tinder-tma.workers.dev',
 
   // Включается после развёртывания tgcloud/ на основном боте.
   PAYMENTS_SERVERLESS: false,

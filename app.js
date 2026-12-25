@@ -1,8 +1,8 @@
-import { SUBJECTS, getSubjectMeta, loadSubjectDatabase } from './data.js?v=8';
+import { SUBJECTS, getSubjectMeta, loadSubjectDatabase } from './data.js?v=9';
 import { mountMascots, setMascot, setGlobalOutfit } from './mascot.js';
 import { playSound, confetti, showToast, checkAchievements, isOutfitUnlocked, OUTFITS, ACHIEVEMENTS, applyTheme, daysUntil, pluralDays } from './extras.js';
-import { CONFIG, PAYMENTS_ENABLED, PASSWORD_UNLOCK_ENABLED } from './config.js?v=5';
-import { loadLocalStats, persistStats, pullCloudStats } from './storage.js?v=8';
+import { CONFIG, PAYMENTS_ENABLED, PASSWORD_UNLOCK_ENABLED } from './config.js?v=6';
+import { loadLocalStats, persistStats, pullCloudStats } from './storage.js?v=9';
 import { initLegalDialog, LEGAL_VERSION } from './legal.js?v=2';
 
 // --- 1. ИНИЦИАЛИЗАЦИЯ TELEGRAM WEB APP ---
@@ -171,6 +171,8 @@ function showLoading(message = '', subjectKey = null) {
 let activePointerId = null;
 let comboToastTimer = null;
 let subscriptionStatus = null;
+let trialUntil = 0;
+let trialExpiryTimer;
 let subscriptionRequest = 0;
 let purchaseInProgress = false;
 let redemptionInProgress = false;
@@ -202,6 +204,7 @@ function pluralizeDays(n) {
 
 // --- СИСТЕМА ДНЕВНОГО ЛИМИТА И СЕРИИ ДНЕЙ (STREAK) ---
 const DAILY_LIMIT = 15;
+const TRIAL_DAILY_LIMIT = 40;
 const UNLOCK_PASSWORD = '123456';
 
 function hasUnlimitedAccess() {
@@ -211,6 +214,7 @@ function hasUnlimitedAccess() {
 
 // Лимит на сегодня = базовый + бонус за приглашение/«Поделиться»
 function getDailyLimit() {
+  if (trialUntil > Date.now()) return TRIAL_DAILY_LIMIT;
   const bonus = state.storage.bonusDate === getTodayKey() ? (state.storage.bonusCards || 0) : 0;
   return DAILY_LIMIT + bonus;
 }
@@ -1363,29 +1367,37 @@ function renderProfileScreen() {
     if (dom.profDailyStatus) dom.profDailyStatus.textContent = text;
     dom.promoActiveBadge.textContent = text;
     dom.promoActiveBadge?.classList.remove('hidden');
-    dom.promoForm?.classList.toggle('hidden', !PAYMENTS_ENABLED);
+    dom.promoForm?.classList.toggle('hidden', !PAYMENTS_ENABLED && !CONFIG.TRIAL_API_BASE);
   } else {
     const used = Math.min(dailyCount || 0, getDailyLimit());
-    if (dom.profDailyStatus) dom.profDailyStatus.textContent = `Сегодня пройдено: ${used} / ${getDailyLimit()} карточек`;
+    const trialText = trialUntil > Date.now() ? ` · Пробный доступ до ${formatTrialEnd()}` : '';
+    if (dom.profDailyStatus) dom.profDailyStatus.textContent = `Сегодня пройдено: ${used} / ${getDailyLimit()} карточек${trialText}`;
     dom.promoActiveBadge?.classList.add('hidden');
-    dom.promoForm?.classList.toggle('hidden', !PASSWORD_UNLOCK_ENABLED && !PAYMENTS_ENABLED);
+    dom.promoForm?.classList.toggle('hidden', !PASSWORD_UNLOCK_ENABLED && !PAYMENTS_ENABLED && !CONFIG.TRIAL_API_BASE);
   }
 }
 
 async function handleActivatePromo() {
   const entered = (dom.promoInput?.value || '').trim();
-  if (PAYMENTS_ENABLED) {
+  const isTrial = entered.toUpperCase().startsWith('TRIAL-') && CONFIG.TRIAL_API_BASE;
+  if (PAYMENTS_ENABLED || isTrial) {
     if (!entered || redemptionInProgress) return;
     redemptionInProgress = true;
     dom.btnActivatePromo.disabled = true;
     try {
-      ++subscriptionRequest;
-      const status = await apiPost('redeemCode', { code: entered });
-      ++subscriptionRequest;
-      subscriptionStatus = status;
+      if (isTrial) {
+        const status = await postWorker(CONFIG.TRIAL_API_BASE, 'redeemTrialCode', { code: entered });
+        setTrialUntil(status.trialUntil);
+        dom.promoMessage.textContent = `Пробный доступ активирован до ${formatTrialEnd()}. Лимит — 40 карточек в день.`;
+      } else {
+        ++subscriptionRequest;
+        const status = await apiPost('redeemCode', { code: entered });
+        ++subscriptionRequest;
+        subscriptionStatus = status;
+        dom.promoMessage.textContent = `Код активирован! Безлимит до ${new Date(status.paidUntil || status.unlimitedUntil).toLocaleDateString('ru-RU')}.`;
+      }
       dom.promoInput.value = '';
       haptic.notify('success');
-      dom.promoMessage.textContent = `Код активирован! Безлимит до ${new Date(status.paidUntil || status.unlimitedUntil).toLocaleDateString('ru-RU')}.`;
       dom.promoMessage.className = 'promo-message success';
       afterLimitChange();
     } catch (error) {
@@ -1697,6 +1709,35 @@ dom.btnShare?.addEventListener('click', shareResult);
 dom.btnShareLimit?.addEventListener('click', shareResult);
 
 // --- Оплата безлимита через Telegram Stars (нужен бэкенд, см. BACKEND.md) ---
+function formatTrialEnd() {
+  return new Date(trialUntil).toLocaleString('ru-RU', { dateStyle: 'medium', timeStyle: 'short' });
+}
+
+function setTrialUntil(value) {
+  clearTimeout(trialExpiryTimer);
+  trialUntil = Math.max(trialUntil, Number(value) || 0);
+  if (trialUntil > Date.now()) {
+    trialExpiryTimer = setTimeout(() => {
+      renderProfileScreen();
+      if (state.currentTab === 'swipes' && state.hasActiveSubject && state.sessionMode !== 'exam' &&
+          state.sessionMode !== 'exam-done' && !state.isAnimating && !state.isExplanationMode && isDailyLimitReached()) {
+        showLimitScreen();
+      }
+    }, trialUntil - Date.now());
+  }
+  afterLimitChange();
+}
+
+async function syncTrialAccess() {
+  if (!CONFIG.TRIAL_API_BASE || !tg?.initData) return;
+  try {
+    const status = await postWorker(CONFIG.TRIAL_API_BASE, 'trialStatus');
+    setTrialUntil(status.trialUntil);
+  } catch (error) {
+    console.warn('Не удалось проверить пробный доступ', error.message);
+  }
+}
+
 async function apiPost(endpoint, body = {}) {
   if (!tg?.initData) throw new Error('Открой Mini App внутри Telegram.');
   if (CONFIG.PAYMENTS_SERVERLESS) {
@@ -1711,7 +1752,12 @@ async function apiPost(endpoint, body = {}) {
     });
   }
   if (!CONFIG.API_BASE) throw new Error('Оплата пока не подключена.');
-  const res = await fetch(`${CONFIG.API_BASE}/api/${endpoint}`, {
+  return postWorker(CONFIG.API_BASE, endpoint, body);
+}
+
+async function postWorker(base, endpoint, body = {}) {
+  if (!tg?.initData) throw new Error('Открой Mini App внутри Telegram.');
+  const res = await fetch(`${base}/api/${endpoint}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ initData: tg?.initData || '', ...body }),
@@ -1789,11 +1835,11 @@ function refreshMonetizationUI() {
   const pendingCodes = PAYMENTS_ENABLED ? (subscriptionStatus?.pendingCodes || []) : [];
   codes.classList.toggle('hidden', !pendingCodes.length);
   codes.textContent = pendingCodes.length ? `Твои неиспользованные коды:\n${pendingCodes.join('\n')}` : '';
-  dom.promoInput.inputMode = PAYMENTS_ENABLED ? 'text' : 'numeric';
-  dom.promoInput.placeholder = PAYMENTS_ENABLED ? 'Введи одноразовый код' : 'Введи пароль';
+  dom.promoInput.inputMode = PAYMENTS_ENABLED || CONFIG.TRIAL_API_BASE ? 'text' : 'numeric';
+  dom.promoInput.placeholder = 'Введи код';
   document.getElementById('promo-desc').textContent = PAYMENTS_ENABLED
-    ? 'После каждого платежа бот пришлёт код. Введи его, чтобы получить 30 дней безлимита.'
-    : 'Введи тестовый пароль, чтобы снять дневной лимит.';
+    ? 'Введи код подписки или пробный промокод.'
+    : 'Пробный промокод открывает 5 дней по 40 карточек в день. Введи код внутри Telegram.';
 }
 dom.starsButtons.forEach(b => b.addEventListener('click', buyUnlimited));
 document.getElementById('btn-cancel-renewal').addEventListener('click', async () => {
@@ -1814,7 +1860,11 @@ document.getElementById('btn-refresh-subscription').addEventListener('click', as
   if (await syncServerUnlimited()) notify('Статус подписки обновлён.');
   else notify('Не удалось обновить статус. Открой приложение в Telegram.');
 });
-document.addEventListener('visibilitychange', () => { if (!document.hidden) syncServerUnlimited(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) return;
+  syncServerUnlimited();
+  syncTrialAccess();
+});
 if (PAYMENTS_ENABLED && tg?.initData) {
   setInterval(() => { if (!document.hidden) syncServerUnlimited(); }, 60000);
 }
@@ -1823,7 +1873,7 @@ if (PAYMENTS_ENABLED && tg?.initData) {
 async function initCloudAndServer() {
   refreshMonetizationUI();
   claimReferral();
-  await syncServerUnlimited();
+  await Promise.all([syncServerUnlimited(), syncTrialAccess()]);
   refreshMonetizationUI();
 }
 
