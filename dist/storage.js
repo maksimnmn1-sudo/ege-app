@@ -38,6 +38,8 @@ export function defaultStats() {
     examsDone: 0,
     examBestPct: 0,
     examDay: null,
+    rescue: null,
+    rescueWins: 0,
     updatedAt: 0
   };
 }
@@ -59,6 +61,12 @@ export function sanitizeStats(p) {
     if (Array.isArray(filters)) topicFilters[key] = filters.filter(value => typeof value === 'string');
   }
   const lastActive = str(p.lastActiveDate);
+  const rescue = obj(p.rescue);
+  const validRescue = /^\d{4}-\d{2}-\d{2}$/.test(rescue.date ?? '') &&
+    Array.isArray(rescue.ids) && rescue.ids.length === 3 && new Set(rescue.ids).size === 3 &&
+    rescue.ids.every(id => typeof id === 'string') &&
+    Array.isArray(rescue.answers) && rescue.answers.length <= 3 &&
+    rescue.answers.every(answer => ['correct', 'wrong', 'skip'].includes(answer));
   return {
     totalSwipes: num(p.totalSwipes),
     correctAnswers: num(p.correctAnswers),
@@ -87,6 +95,8 @@ export function sanitizeStats(p) {
     examsDone: num(p.examsDone),
     examBestPct: num(p.examBestPct),
     examDay: str(p.examDay),
+    rescue: validRescue ? rescue : null,
+    rescueWins: Math.floor(num(p.rescueWins)),
     updatedAt: num(p.updatedAt)
   };
 }
@@ -245,6 +255,9 @@ export async function pullCloudStats(local) {
     ...base,
     isUnlimited: local.isUnlimited || cloudCore.isUnlimited, // безлимит не теряем
     refClaimed: local.refClaimed || cloudCore.refClaimed,
+    rescueWins: Math.max(local.rescueWins, cloudCore.rescueWins),
+    rescue: [base.rescue, (cloudNewer ? local : cloudCore).rescue].filter(Boolean).sort((a, b) =>
+      b.date.localeCompare(a.date) || b.answers.length - a.answers.length)[0] ?? null,
     cardStats: cloudNewer ? cloudCards : local.cardStats
   };
   return { stats: sanitizeStats(merged), changed: cloudNewer };

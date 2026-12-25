@@ -10,7 +10,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css?v=16">
-    <link rel="stylesheet" href="theme.css?v=16">
+    <link rel="stylesheet" href="theme.css?v=17">
 </head>
 <body>
     <div id="loading-banner" class="loading-banner" role="status" aria-live="polite">
@@ -196,6 +196,11 @@
             <div class="mistakes-top">
                 <h2 class="screen-title">Мои ошибки 🧠</h2>
                 <p class="screen-subtitle">Выбери предмет и повтори ошибки.</p>
+                <section class="rescue-card" aria-labelledby="rescue-title">
+                    <h3 id="rescue-title">Спаси Пушистика</h3>
+                    <p id="rescue-summary" role="status">Три карточки из твоих ошибок. За 3 верных ответа — новый аксессуар.</p>
+                    <button class="btn-primary" id="btn-rescue" type="button">Начать спасение</button>
+                </section>
                 <label class="mistake-filter-label" for="mistake-subject">Предмет</label>
                 <select id="mistake-subject" class="mistake-subject-select"></select>
                 <button class="btn-primary btn-practice-mistakes hidden" id="btn-practice-mistakes" type="button">
@@ -358,6 +363,6 @@
     </dialog>
 
     <!-- 3. Подключение логики -->
-    <script type="module" src="app.js?v=42"></script>
+    <script type="module" src="app.js?v=43"></script>
 </body>
 </html>
