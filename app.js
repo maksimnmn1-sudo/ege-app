@@ -200,8 +200,8 @@ function pluralizeDays(n) {
   return 'дней';
 }
 
-// --- СИСТЕМА ДНЕВНОГО ЛИМИТА (5 карточек/день) И СЕРИИ ДНЕЙ (STREAK) ---
-const DAILY_LIMIT = 5;
+// --- СИСТЕМА ДНЕВНОГО ЛИМИТА И СЕРИИ ДНЕЙ (STREAK) ---
+const DAILY_LIMIT = 15;
 const UNLOCK_PASSWORD = '123456';
 
 function hasUnlimitedAccess() {

@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
@@ -135,13 +135,13 @@
                 </div>
             </main>
 
-            <!-- Заглушка дневного лимита (показывается после 5 карточек в день) -->
+            <!-- Сообщение об исчерпанном дневном лимите -->
             <section class="limit-screen hidden" id="limit-screen">
                 <div class="limit-card">
                     <div class="mascot mascot-md pf-bob" data-mascot="sleepy"></div>
                     <h2>Дневной лимит исчерпан</h2>
                     <p class="limit-subtitle">
-                        Ты уже прошёл <b>5 карточек</b> на сегодня.<br>
+                        Ты уже прошёл <b>15 карточек</b> на сегодня.<br>
                         Новые задания откроются завтра — возвращайся за новой порцией практики!
                     </p>
                     <button class="btn-primary" id="btn-go-profile" type="button">Снять лимит в Профиле →</button>
@@ -210,7 +210,7 @@
             <div class="profile-card">
                 <div class="profile-avatar mascot mascot-profile" data-mascot="happy" data-legs="false"></div>
                 <h2 id="profile-name" class="profile-name">Ученик ЕГЭ</h2>
-                <p class="profile-status" id="prof-daily-status">Сегодня пройдено: 0 / 5 карточек</p>
+                <p class="profile-status" id="prof-daily-status">Сегодня пройдено: 0 / 15 карточек</p>
 
                 <div class="section-box subject-settings">
                     <div class="section-title">Мои предметы</div>
@@ -358,6 +358,6 @@
     </dialog>
 
     <!-- 3. Подключение логики -->
-    <script type="module" src="app.js?v=40"></script>
+    <script type="module" src="app.js?v=41"></script>
 </body>
 </html>
