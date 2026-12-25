@@ -564,3 +564,16 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 3px solid 
 [data-theme="dark"] .topic-chip.selected,
 [data-theme="dark"] .mode-btn.active { background: var(--accent-color); color: #fff; border-color: var(--accent-color); }
 [data-theme="dark"] .promo-active-badge { background: #0f3a2f; color: #7ff0c6; }
+.rescue-card {
+  margin: 0 0 16px;
+  padding: 14px;
+  border: 2px solid rgba(124, 92, 255, .24);
+  border-radius: 18px;
+  background: var(--secondary-bg);
+  color: var(--text-color);
+  box-shadow: var(--pf-shadow);
+}
+.rescue-card h3 { margin: 0 0 4px; font-size: 17px; }
+.rescue-card p { margin: 0 0 10px; font-size: 13px; }
+.rescue-card .btn-primary { width: 100%; }
+.rescue-card button:disabled { opacity: .58; cursor: default; }

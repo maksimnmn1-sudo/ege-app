@@ -32,6 +32,13 @@ let globalOutfit = 'none';
 export function setGlobalOutfit(outfit) { globalOutfit = outfit || 'none'; }
 
 function outfitSVG(kind) {
+  if (/^rescue-[1-9]\d*$/.test(kind)) {
+    const serial = Number(kind.slice(7));
+    const paint = `hsl(${Math.round((serial * 137.508 + 127) % 360)} 76% 57%)`;
+    const badge = serial % 2 ? '<path d="M100 149l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z" fill="#fff"/>' :
+      '<path d="M100 166c-22-12-5-22 0-13 5-9 22 1 0 13z" fill="#fff"/>';
+    return `<path d="M53 138 Q100 160 147 138 L142 155 Q100 175 58 155Z" fill="${paint}" stroke="#fff" stroke-width="2.5"/><circle cx="100" cy="158" r="13" fill="${paint}" stroke="#fff" stroke-width="2.5"/>${badge}`;
+  }
   switch (kind) {
     case 'headphones':
       return '<path d="M28 92 Q28 14 100 14 Q172 14 172 92" fill="none" stroke="#3a3550" stroke-width="9" stroke-linecap="round"/>' +

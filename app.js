@@ -1,8 +1,8 @@
 import { SUBJECTS, getSubjectMeta, loadSubjectDatabase } from './data.js?v=9';
-import { mountMascots, setMascot, setGlobalOutfit } from './mascot.js';
+import { mountMascots, setMascot, setGlobalOutfit } from './mascot.js?v=2';
 import { playSound, confetti, showToast, checkAchievements, isOutfitUnlocked, OUTFITS, ACHIEVEMENTS, applyTheme, daysUntil, pluralDays } from './extras.js';
 import { CONFIG, PAYMENTS_ENABLED, PASSWORD_UNLOCK_ENABLED } from './config.js?v=6';
-import { loadLocalStats, persistStats, pullCloudStats } from './storage.js?v=9';
+import { loadLocalStats, persistStats, pullCloudStats } from './storage.js?v=10';
 import { initLegalDialog, LEGAL_VERSION } from './legal.js?v=2';
 
 // --- 1. ИНИЦИАЛИЗАЦИЯ TELEGRAM WEB APP ---
@@ -831,7 +831,7 @@ function renderCurrentCard() {
       return;
     }
   } else {
-    if (state.sessionMode === 'mistakes' && state.currentIndex >= state.cards.length) {
+    if (['mistakes', 'rescue'].includes(state.sessionMode) && state.currentIndex >= state.cards.length) {
       finishMistakes();
       return;
     }
@@ -1025,6 +1025,7 @@ function processChoice(direction) {
     recordDailyActivity();
     const isCorrect = direction === cardData.correctAnswer;
     recordResult(cardData, isCorrect);
+    recordRescueAnswer(isCorrect ? 'correct' : 'wrong');
 
     if (isCorrect) {
       state.storage.correctAnswers++;
@@ -1099,6 +1100,7 @@ function handleDontKnow() {
     return;
   }
   state.skippedCount++;
+  recordRescueAnswer('skip');
   recordResult(state.cards[state.currentIndex], false);
   recordDailyActivity();
   state.combo = 0;
@@ -1282,6 +1284,7 @@ mistakeSubject.addEventListener('change', () => {
 });
 
 async function renderMistakesScreen() {
+  renderRescueChallenge();
   const request = ++mistakesRequest;
   dom.btnPracticeMistakes?.classList.add('hidden');
   dom.mistakesList.textContent = 'Загрузка ошибок…';
@@ -1503,17 +1506,97 @@ dom.btnPracticeMistakes?.addEventListener('click', () => {
     state.storage.mistakesArray.includes(card.id)
   );
   if (mistakeCards.length === 0) return;
+  shuffleArray(mistakeCards);
+  beginMistakeSession(mistakeCards);
+});
+
+const rescueButton = document.getElementById('btn-rescue');
+const rescueSummary = document.getElementById('rescue-summary');
+let loadingRescue = false;
+
+function currentRescue() {
+  const rescue = state.storage.rescue;
+  return rescue?.date === getTodayKey() ? rescue : null;
+}
+
+function renderRescueChallenge(message) {
+  const rescue = currentRescue();
+  const finished = rescue?.answers.length === 3;
+  const available = !!rescue || state.storage.mistakesArray.length >= 3;
+  rescueButton.disabled = finished || !available || loadingRescue;
+  rescueButton.textContent = loadingRescue ? 'Подбираем карточки…' : finished ? 'Сегодня завершено' :
+    rescue?.answers.length ? 'Продолжить спасение' : 'Начать спасение';
+  rescueSummary.textContent = message || (finished
+    ? `Сегодня верно: ${rescue.answers.filter(answer => answer === 'correct').length} из 3. Следующая попытка завтра.`
+    : available ? 'Три карточки из твоих ошибок. За 3 верных ответа — новый аксессуар.'
+      : 'Нужно хотя бы три сохранённые ошибки, чтобы начать.');
+}
+
+rescueButton.addEventListener('click', async () => {
+  if (loadingRescue) return;
+  let rescue = currentRescue();
+  if (rescue?.answers.length === 3) return;
+  loadingRescue = true;
+  const request = ++mistakesRequest;
+  renderRescueChallenge();
+  let cards = [];
+  let message = '';
+  try {
+    const ids = rescue?.ids ?? [...state.storage.mistakesArray];
+    if (!rescue) shuffleArray(ids);
+    const subjects = [...new Set(ids.map(id => SUBJECTS.find(({ key }) => id.startsWith(`${key}_`))?.key).filter(Boolean))];
+    const eligible = new Set(ids);
+    for (const subject of subjects) {
+      const raw = await loadSubjectDatabase(subject);
+      if (!Array.isArray(raw)) continue;
+      cards.push(...normalizeCards(raw, subject).filter(card => eligible.has(card.id)));
+      if (!rescue && cards.length >= 3) break;
+    }
+    if (request !== mistakesRequest || state.currentTab !== 'mistakes') return;
+    const byId = new Map(cards.map(card => [card.id, card]));
+    cards = ids.map(id => byId.get(id)).filter(Boolean).slice(0, 3);
+    if (cards.length < 3) {
+      message = 'Пока не удалось подобрать три карточки из ошибок. Попробуй ещё раз.';
+      return;
+    }
+    if (!rescue) {
+      rescue = { date: getTodayKey(), ids: cards.map(card => card.id), answers: [] };
+      state.storage.rescue = rescue;
+      saveStatsToStorage();
+    }
+    beginMistakeSession(cards, rescue);
+  } catch {
+    message = 'Не удалось загрузить задания. Попробуй ещё раз.';
+  } finally {
+    loadingRescue = false;
+    renderRescueChallenge(message);
+  }
+});
+
+function recordRescueAnswer(answer) {
+  if (state.sessionMode !== 'rescue') return;
+  const rescue = state.storage.rescue;
+  if (rescue.answers.length !== state.currentIndex) return;
+  rescue.answers.push(answer);
+  if (rescue.answers.length !== 3 || !rescue.answers.every(result => result === 'correct')) return;
+  state.storage.rescueWins++;
+  state.storage.outfit = `rescue-${state.storage.rescueWins}`;
+  setGlobalOutfit(state.storage.outfit);
+  mountMascots();
+}
+
+function beginMistakeSession(cards, rescue = null) {
   sessionVersion++;
   subjectRequest++;
   stopExamTimer();
   state.hasActiveSubject = true;
-  state.sessionMode = 'mistakes';
-  state.cards = [...mistakeCards];
-  shuffleArray(state.cards);
-  state.currentIndex = 0;
-  state.correctCount = 0;
-  state.wrongCount = 0;
-  state.skippedCount = 0;
+  state.sessionMode = rescue ? 'rescue' : 'mistakes';
+  state.cards = cards;
+  const answers = rescue?.answers ?? [];
+  state.currentIndex = answers.length;
+  state.correctCount = answers.filter(result => result === 'correct').length;
+  state.wrongCount = answers.filter(result => result === 'wrong').length;
+  state.skippedCount = answers.filter(result => result === 'skip').length;
   state.combo = 0;
   state.isAnimating = false;
   state.isExplanationMode = false;
@@ -1522,7 +1605,7 @@ dom.btnPracticeMistakes?.addEventListener('click', () => {
   updateComboUI();
   dom.finishScreen.classList.add('hidden');
   dom.btnRestart.classList.add('hidden');
-  dom.headerSubjectName.textContent = `Ошибки · ${getSubjectMeta(selectedMistakeSubject).shortName}`;
+  dom.headerSubjectName.textContent = rescue ? 'Спаси Пушистика' : `Ошибки · ${getSubjectMeta(selectedMistakeSubject).shortName}`;
   dom.startScreen.classList.add('hidden');
   dom.topicScreen.classList.add('hidden');
   if (tg?.BackButton) {
@@ -1531,14 +1614,19 @@ dom.btnPracticeMistakes?.addEventListener('click', () => {
   }
   switchTab('swipes');
   renderCurrentCard();
-});
+}
 
 function finishMistakes() {
+  const rescue = state.sessionMode === 'rescue';
   state.sessionMode = 'mistakes-done';
   hideLimitScreen();
   updateHeaderStats();
-  dom.finishTitle.textContent = 'Работа над ошибками завершена!';
-  dom.finishSubtitle.textContent = `Пройдено карточек: ${state.cards.length}`;
+  const won = rescue && state.correctCount === 3;
+  dom.finishTitle.textContent = rescue ? (won ? 'Пушистик спасён!' : 'Попытка завершена') : 'Работа над ошибками завершена!';
+  dom.finishSubtitle.textContent = rescue
+    ? (won ? 'Новый ошейник с подвеской уже на Пушистике.' : 'Для аксессуара нужны три верных ответа. Следующая попытка завтра.')
+    : `Пройдено карточек: ${state.cards.length}`;
+  setMascot(document.getElementById('mascot-finish'), won ? 'happy' : 'idle');
   dom.finalCorrect.textContent = state.correctCount;
   dom.finalWrong.textContent = state.wrongCount;
   dom.finalSkipped.textContent = state.skippedCount;
@@ -1862,6 +1950,7 @@ document.getElementById('btn-refresh-subscription').addEventListener('click', as
 });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) return;
+  if (state.currentTab === 'mistakes') renderRescueChallenge();
   syncServerUnlimited();
   syncTrialAccess();
 });
@@ -2016,12 +2105,16 @@ function renderProfileExtras() {
   const row = $('outfit-row');
   if (row) {
     row.innerHTML = '';
-    OUTFITS.forEach(o => {
+    const rescueOutfits = Array.from({ length: s.rescueWins }, (_, i) => ({
+      id: `rescue-${i + 1}`, icon: i % 2 ? '💜' : '⭐', title: `Ошейник Пушистика №${i + 1}`
+    }));
+    [...OUTFITS, ...rescueOutfits].forEach(o => {
       const unlocked = isOutfitUnlocked(s, o);
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'outfit-btn' + (s.outfit === o.id ? ' selected' : '') + (unlocked ? '' : ' locked');
       b.title = unlocked ? o.title : `${o.title} — открой достижение`;
+      b.setAttribute('aria-label', b.title);
       b.textContent = unlocked ? o.icon : '🔒';
       b.addEventListener('click', () => {
         if (!unlocked) {
