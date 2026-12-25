@@ -1,4 +1,4 @@
-import { CONFIG } from './config.js?v=7';
+import { CONFIG } from './config.js?v=8';
 
 // Файл: data.js — список предметов и загрузка баз
 export const SUBJECTS = [

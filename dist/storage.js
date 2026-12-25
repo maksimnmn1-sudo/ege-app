@@ -1,5 +1,5 @@
 // Хранилище: localStorage + облако Telegram (CloudStorage)
-import { SUBJECTS } from './data.js?v=10';
+import { SUBJECTS } from './data.js?v=11';
 
 const tg = window.Telegram?.WebApp;
 const LEGACY_KEY = 'ege_tinder_stats_v1';
