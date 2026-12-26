@@ -366,6 +366,7 @@ body, html {
   overflow-y: auto;
 }
 .word-title { scrollbar-width: thin; }
+.word-title.long-text, .full-word.long-text, #explanation-rule { white-space: pre-line; }
 .card { touch-action: pan-y; }
 .legal-dialog-content, input { user-select: text; -webkit-user-select: text; }
 button:focus-visible, input:focus-visible, a:focus-visible { outline: 3px solid var(--accent-color); outline-offset: 3px; }
