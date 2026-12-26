@@ -1,8 +1,8 @@
 // Service worker: офлайн-режим. Сначала сеть (чтобы обновления доходили сразу), при её отсутствии — кэш.
-const CACHE = 'ege-tinder-v24';
+const CACHE = 'ege-tinder-v25';
 const CORE = [
-  './', './index.html', './style.css?v=16', './theme.css?v=17', './legal.html', './legal.js?v=3',
-  './app.js?v=45', './data.js?v=11', './storage.js?v=12', './mascot.js?v=2', './extras.js', './config.js?v=8'
+  './', './index.html', './style.css?v=16', './theme.css?v=18', './legal.html', './legal.js?v=3',
+  './app.js?v=46', './data.js?v=11', './storage.js?v=12', './mascot.js?v=2', './extras.js', './config.js?v=8'
 ];
 
 self.addEventListener('install', (e) => {
@@ -34,7 +34,10 @@ self.addEventListener('fetch', (e) => {
       .catch(async () => {
         const hit = await caches.match(req);
         if (hit) return hit;
-        if (req.mode === 'navigate') return await caches.match('./index.html') || Response.error();
+        if (req.mode === 'navigate') {
+          return await caches.match(req, { ignoreSearch: true }) ||
+            await caches.match('./index.html') || Response.error();
+        }
         return Response.error();
       })
   );
