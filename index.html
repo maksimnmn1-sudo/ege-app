@@ -9,7 +9,7 @@
     <script>try{var __k='ege_tinder_stats_v1',__u=window.Telegram?.WebApp?.initDataUnsafe?.user?.id??'local',__s=JSON.parse(localStorage.getItem(__k+'_'+__u)||(!localStorage.getItem(__k+'_owner')?localStorage.getItem(__k):null)||'{}');if(__s.theme==='dark')document.documentElement.setAttribute('data-theme','dark');}catch(e){}</script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=16">
+    <link rel="stylesheet" href="style.css?v=17">
     <link rel="stylesheet" href="theme.css?v=18">
 </head>
 <body>
@@ -119,6 +119,7 @@
 
                         <div class="explanation-scroll-area" id="explanation-scroll-area">
                             <h2 class="full-word" id="explanation-word">загОрать</h2>
+                            <p class="selected-answer hidden" id="explanation-selected-answer"></p>
                             <div class="correct-answer-box hidden" id="explanation-answer-box">
                                 <span class="answer-label">Правильный ответ:</span>
                                 <b class="answer-value" id="explanation-answer-text"></b>
@@ -364,6 +365,6 @@
     </dialog>
 
     <!-- 3. Подключение логики -->
-    <script type="module" src="app.js?v=47"></script>
+    <script type="module" src="app.js?v=48"></script>
 </body>
 </html>

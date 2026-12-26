@@ -1,8 +1,8 @@
-import { SUBJECTS, getSubjectMeta, loadSubjectDatabase } from './data.js?v=12';
+import { SUBJECTS, getSubjectMeta, loadSubjectDatabase } from './data.js?v=13';
 import { mountMascots, setMascot, setGlobalOutfit } from './mascot.js?v=2';
 import { playSound, confetti, showToast, checkAchievements, isOutfitUnlocked, OUTFITS, ACHIEVEMENTS, applyTheme, daysUntil, pluralDays } from './extras.js';
 import { CONFIG, PAYMENTS_ENABLED, PASSWORD_UNLOCK_ENABLED } from './config.js?v=8';
-import { loadLocalStats, persistStats, pullCloudStats } from './storage.js?v=12';
+import { loadLocalStats, persistStats, pullCloudStats } from './storage.js?v=13';
 import { initLegalDialog, LEGAL_VERSION } from './legal.js?v=3';
 
 // --- 1. ИНИЦИАЛИЗАЦИЯ TELEGRAM WEB APP ---
@@ -104,6 +104,7 @@ const dom = {
   explanationScrollArea: document.getElementById('explanation-scroll-area'),
   explanationAnswerBox: document.getElementById('explanation-answer-box'),
   explanationAnswerText: document.getElementById('explanation-answer-text'),
+  explanationSelectedAnswer: document.getElementById('explanation-selected-answer'),
   limitScreen: document.getElementById('limit-screen'),
   btnGoProfile: document.getElementById('btn-go-profile'),
   profDailyStatus: document.getElementById('prof-daily-status'),
@@ -875,8 +876,8 @@ function renderCurrentCard() {
       dom.cardWord.classList.add('medium-text');
    }
 
-  const leftLabel = cardData.type === 'binary' ? 'Неверно' : (cardData.options?.left ?? cardData.options?.[0] ?? 'А');
-  const rightLabel = cardData.type === 'binary' ? 'Верно' : (cardData.options?.right ?? cardData.options?.[1] ?? 'Б');
+  const leftLabel = answerForSide(cardData, 'left');
+  const rightLabel = answerForSide(cardData, 'right');
 
   dom.badgeLeft.textContent = leftLabel;
   dom.badgeRight.textContent = rightLabel;
@@ -1000,6 +1001,11 @@ function canAnswer() {
 }
 
 // --- 6. ИГРОВАЯ ЛОГИКА ---
+function answerForSide(card, direction) {
+  if (card.type === 'binary') return direction === 'left' ? 'Неверно' : 'Верно';
+  return card.options?.[direction] ?? '';
+}
+
 function processChoice(direction) {
   try {
     if (!canAnswer() || state.cards.length === 0) return;
@@ -1033,7 +1039,7 @@ function processChoice(direction) {
     } else {
       state.storage.wrongAnswers++;
       saveStatsToStorage();
-      handleWrongAnswer();
+      handleWrongAnswer(answerForSide(cardData, direction));
     }
   } catch (err) {
     console.error("Ошибка при проверке ответа:", err);
@@ -1066,7 +1072,7 @@ function handleCorrectAnswer(direction) {
   }, 380);
 }
 
-function handleWrongAnswer() {
+function handleWrongAnswer(selectedAnswer) {
   state.isAnimating = true;
   state.wrongCount++;
   state.combo = 0;
@@ -1084,7 +1090,7 @@ function handleWrongAnswer() {
     if (version !== sessionVersion || state.sessionMode === 'exam-done') return;
     dom.card.classList.remove('shake');
     if (state.sessionMode === 'exam') { examNext(); return; }
-    showExplanationOverlay('wrong');
+    showExplanationOverlay('wrong', selectedAnswer);
     state.isAnimating = false;
   }, 350);
 }
@@ -1116,7 +1122,7 @@ function handleDontKnow() {
   showExplanationOverlay('info');
 }
 
-function showExplanationOverlay(mode) {
+function showExplanationOverlay(mode, selectedAnswer = '') {
   state.isExplanationMode = true;
   const cardData = state.cards[state.currentIndex];
   if (!cardData) return;
@@ -1143,14 +1149,9 @@ function showExplanationOverlay(mode) {
   }
 
   // Определяем текст правильного ответа для блока "Правильный ответ"
-  const correctAnswerText =
-    cardData.type === 'binary'
-      ? (cardData.correctAnswer === 'right' ? 'Верно' : 'Неверно')
-      : String(
-          cardData.correctAnswer === 'left'
-            ? (cardData.options?.left ?? '')
-            : (cardData.options?.right ?? '')
-        );
+  const correctAnswerText = answerForSide(cardData, cardData.correctAnswer);
+  dom.explanationSelectedAnswer.textContent = selectedAnswer ? `Твой ответ: ${selectedAnswer}` : '';
+  dom.explanationSelectedAnswer.classList.toggle('hidden', !selectedAnswer);
 
   // Проверяем, короткое ли это русское слово (без склейки " — Ответ:")
   const rawFullWord = cardData.fullWord || '';
@@ -1164,25 +1165,19 @@ function showExplanationOverlay(mode) {
       /([а-яё])([А-ЯЁ]+)/g,
       '$1<span class="highlight-letter">$2</span>'
     );
-    dom.explanationAnswerBox?.classList.add('hidden');
   } else if (isCleanShortWord) {
     dom.explanationWord.classList.remove('long-text');
     dom.explanationWord.textContent = rawFullWord;
-    dom.explanationAnswerBox?.classList.add('hidden');
   } else {
     // Длинные вопросы (математика, обществознание, утверждения): без зеленого подчеркивания
     const questionText = cardData.content || cardData.question || '';
     dom.explanationWord.classList.toggle('long-text', questionText.length > 20);
     dom.explanationWord.textContent = questionText;
 
-    if (correctAnswerText && dom.explanationAnswerBox && dom.explanationAnswerText) {
-      dom.explanationAnswerText.textContent = correctAnswerText;
-      dom.explanationAnswerBox.classList.remove('hidden');
-    } else {
-      dom.explanationAnswerBox?.classList.add('hidden');
-    }
   }
 
+  dom.explanationAnswerText.textContent = correctAnswerText;
+  dom.explanationAnswerBox.classList.toggle('hidden', !correctAnswerText);
   dom.explanationRule.textContent = cardData.explanation || '';
 }
 
