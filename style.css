@@ -197,7 +197,7 @@ body, html {
   height: 100%;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
+  justify-content: flex-start;
   align-items: center;
 }
 
@@ -217,7 +217,7 @@ body, html {
   font-weight: 800;
   letter-spacing: 0.5px;
   line-height: 1.2;
-  margin: auto 0;
+  margin: 0;
   word-break: break-word;
 }
 
@@ -228,6 +228,8 @@ body, html {
 }
 
 .tap-hint {
+  flex-shrink: 0;
+  margin: auto 0 0;
   font-size: 13px;
   color: var(--hint-color);
   opacity: 0.85;
@@ -778,6 +780,18 @@ body, html {
   gap: 10px;
 }
 
+.card-prompt {
+  width: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-width: thin;
+}
+
+.card-prompt .card-instruction:not(.hidden) {
+  margin-bottom: 8px;
+}
+
 /* 2. Скрываем боковые плашки в покое и на экране ошибки; показываем только при свайпе */
 .choice-badge {
   opacity: 0;
@@ -816,8 +830,6 @@ body, html {
 .word-title {
   font-size: 32px;
   line-height: 1.25;
-  max-height: 100%;
-  overflow-y: auto;
 }
 
 .word-title.medium-text {

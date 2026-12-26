@@ -53,6 +53,7 @@ const dom = {
 
   cardTopic: document.getElementById('card-topic'),
   cardInstruction: document.getElementById('card-instruction'),
+  cardPrompt: document.getElementById('card-prompt'),
   cardWord: document.getElementById('card-word'),
 
   explanationStatus: document.getElementById('explanation-status'),
@@ -875,6 +876,7 @@ function renderCurrentCard() {
    } else if (contentText.length > 20) {
       dom.cardWord.classList.add('medium-text');
    }
+  dom.cardPrompt.scrollTop = 0;
 
   const leftLabel = answerForSide(cardData, 'left');
   const rightLabel = answerForSide(cardData, 'right');
@@ -919,7 +921,7 @@ function onPointerDown(e) {
   if (!dom.limitScreen.classList.contains('hidden') || !dom.finishScreen.classList.contains('hidden')) return;
   if (state.cards.length === 0 || state.isAnimating || state.isExplanationMode) return;
 
-  if (dom.cardWord?.contains(e.target) && dom.cardWord.scrollHeight > dom.cardWord.clientHeight) return;
+  if (dom.cardPrompt.contains(e.target) && dom.cardPrompt.scrollHeight > dom.cardPrompt.clientHeight) return;
   activePointerId = e.pointerId;
   state.isDragging = true;
   state.startX = e.clientX;

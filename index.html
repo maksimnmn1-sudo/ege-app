@@ -9,7 +9,7 @@
     <script>try{var __k='ege_tinder_stats_v1',__u=window.Telegram?.WebApp?.initDataUnsafe?.user?.id??'local',__s=JSON.parse(localStorage.getItem(__k+'_'+__u)||(!localStorage.getItem(__k+'_owner')?localStorage.getItem(__k):null)||'{}');if(__s.theme==='dark')document.documentElement.setAttribute('data-theme','dark');}catch(e){}</script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=17">
+    <link rel="stylesheet" href="style.css?v=18">
     <link rel="stylesheet" href="theme.css?v=18">
 </head>
 <body>
@@ -106,9 +106,11 @@
                         <div class="card-face card-front" id="card-front">
                             <div class="card-heading">
                                 <span class="topic-tag" id="card-topic">Орфография • Задание 9</span>
-                                <p class="card-instruction hidden" id="card-instruction"></p>
                             </div>
-                            <h1 class="word-title" id="card-word"></h1>
+                            <div class="card-prompt" id="card-prompt">
+                                <p class="card-instruction hidden" id="card-instruction"></p>
+                                <h1 class="word-title" id="card-word"></h1>
+                            </div>
                             <p class="tap-hint">👆 Тапни по карточке, если не знаешь ответ</p>
                         </div>
 
@@ -365,6 +367,6 @@
     </dialog>
 
     <!-- 3. Подключение логики -->
-    <script type="module" src="app.js?v=48"></script>
+    <script type="module" src="app.js?v=49"></script>
 </body>
 </html>
