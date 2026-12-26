@@ -13,14 +13,14 @@ export const SUBJECTS = [
 ];
 
 const LOADERS = {
-  russian: () => import('./db/data_russian_language.js?v=5'),
-  social: () => import('./db/data_social_studies.js?v=5'),
-  math_profile: () => import('./db/data_math_profile.js?v=4'),
-  math_basic: () => import('./db/data_math_basic.js?v=4'),
-  history: () => import('./db/data_history.js?v=4'),
-  biology: () => import('./db/data_biology.js?v=4'),
-  informatics: () => import('./db/data_informatics.js?v=4'),
-  english: () => import('./db/data_english.js?v=4')
+  russian: () => import('./db/data_russian_language.js?v=6'),
+  social: () => import('./db/data_social_studies.js?v=6'),
+  math_profile: () => import('./db/data_math_profile.js?v=6'),
+  math_basic: () => import('./db/data_math_basic.js?v=6'),
+  history: () => import('./db/data_history.js?v=6'),
+  biology: () => import('./db/data_biology.js?v=6'),
+  informatics: () => import('./db/data_informatics.js?v=6'),
+  english: () => import('./db/data_english.js?v=6')
 };
 
 export function getSubjectMeta(subjectKey) {

@@ -1,4 +1,4 @@
-import { SUBJECTS, getSubjectMeta, loadSubjectDatabase } from './data.js?v=11';
+import { SUBJECTS, getSubjectMeta, loadSubjectDatabase } from './data.js?v=12';
 import { mountMascots, setMascot, setGlobalOutfit } from './mascot.js?v=2';
 import { playSound, confetti, showToast, checkAchievements, isOutfitUnlocked, OUTFITS, ACHIEVEMENTS, applyTheme, daysUntil, pluralDays } from './extras.js';
 import { CONFIG, PAYMENTS_ENABLED, PASSWORD_UNLOCK_ENABLED } from './config.js?v=8';
