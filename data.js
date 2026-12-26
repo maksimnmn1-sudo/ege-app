@@ -13,13 +13,13 @@ export const SUBJECTS = [
 ];
 
 const LOADERS = {
-  russian: () => import('./db/data_russian_language.js?v=6'),
-  social: () => import('./db/data_social_studies.js?v=6'),
+  russian: () => import('./db/data_russian_language.js?v=7'),
+  social: () => import('./db/data_social_studies.js?v=7'),
   math_profile: () => import('./db/data_math_profile.js?v=6'),
   math_basic: () => import('./db/data_math_basic.js?v=6'),
   history: () => import('./db/data_history.js?v=6'),
   biology: () => import('./db/data_biology.js?v=6'),
-  informatics: () => import('./db/data_informatics.js?v=6'),
+  informatics: () => import('./db/data_informatics.js?v=7'),
   english: () => import('./db/data_english.js?v=6')
 };
 
@@ -130,6 +130,13 @@ export function isRetiredPair(id) {
     /^(russian|social|history|biology|english)_exp26_\1_\d+$/.test(id);
 }
 
+export function hasDirectAnswers(card) {
+  const prompt = card.question ?? card.content;
+  const judgment = /^(да|нет|верно|неверно|истина|ложь|правильно|неправильно|true|false)$/iu;
+  return card.type !== 'binary' && !/\nПодходит «/u.test(prompt) &&
+    Object.values(card.options ?? {}).every(option => !judgment.test(String(option).trim()));
+}
+
 async function getOnlineQuestions(subjectKey) {
   if (!CONFIG.QUESTIONS_CSV_URL) return null;
   let cache = subjectCache.get(subjectKey);
@@ -166,6 +173,6 @@ async function getOnlineQuestions(subjectKey) {
 export async function loadSubjectDatabase(subjectKey) {
   if (!Object.hasOwn(SUBJECT_GIDS, subjectKey)) return [];
   const remote = await getOnlineQuestions(subjectKey);
-  if (!remote) return loadBundledDatabase(subjectKey);
-  return structuredClone(remote.filter(card => !isRetiredPair(subjectKey + '_' + card.id)));
+  if (!remote) return (await loadBundledDatabase(subjectKey))?.filter(hasDirectAnswers) ?? null;
+  return structuredClone(remote.filter(card => hasDirectAnswers(card) && !isRetiredPair(subjectKey + '_' + card.id)));
 }
