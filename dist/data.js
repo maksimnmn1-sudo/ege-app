@@ -125,6 +125,11 @@ const SUBJECT_GIDS = {
 const subjectCache = new Map();
 const REFRESH_INTERVAL = 60_000;
 
+export function isRetiredPair(id) {
+  return id !== 'russian_exp26_russian_244' &&
+    /^(russian|social|history|biology|english)_exp26_\1_\d+$/.test(id);
+}
+
 async function getOnlineQuestions(subjectKey) {
   if (!CONFIG.QUESTIONS_CSV_URL) return null;
   let cache = subjectCache.get(subjectKey);
@@ -161,5 +166,6 @@ async function getOnlineQuestions(subjectKey) {
 export async function loadSubjectDatabase(subjectKey) {
   if (!Object.hasOwn(SUBJECT_GIDS, subjectKey)) return [];
   const remote = await getOnlineQuestions(subjectKey);
-  return remote ? structuredClone(remote) : loadBundledDatabase(subjectKey);
+  if (!remote) return loadBundledDatabase(subjectKey);
+  return structuredClone(remote.filter(card => !isRetiredPair(subjectKey + '_' + card.id)));
 }

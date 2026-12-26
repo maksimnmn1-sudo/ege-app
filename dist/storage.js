@@ -1,5 +1,5 @@
 // Хранилище: localStorage + облако Telegram (CloudStorage)
-import { SUBJECTS } from './data.js?v=11';
+import { SUBJECTS, isRetiredPair } from './data.js?v=13';
 
 const tg = window.Telegram?.WebApp;
 const LEGACY_KEY = 'ege_tinder_stats_v1';
@@ -54,7 +54,7 @@ export function sanitizeStats(p) {
   const topicFilters = {};
   for (const { key } of SUBJECTS) {
     const records = Object.entries(obj(obj(p.cardStats)[key])).filter(([id, stat]) =>
-      id.startsWith(`${key}_`) && Array.isArray(stat) && stat.length >= 2 &&
+      id.startsWith(`${key}_`) && !isRetiredPair(id) && Array.isArray(stat) && stat.length >= 2 &&
       stat.slice(0, 3).every(value => Number.isSafeInteger(value) && value >= 0));
     if (records.length) cardStats[key] = Object.fromEntries(records);
     const filters = obj(p.topicFilters)[key];
@@ -64,14 +64,14 @@ export function sanitizeStats(p) {
   const rescue = obj(p.rescue);
   const validRescue = /^\d{4}-\d{2}-\d{2}$/.test(rescue.date ?? '') &&
     Array.isArray(rescue.ids) && rescue.ids.length === 3 && new Set(rescue.ids).size === 3 &&
-    rescue.ids.every(id => typeof id === 'string') &&
+    rescue.ids.every(id => typeof id === 'string' && !isRetiredPair(id)) &&
     Array.isArray(rescue.answers) && rescue.answers.length <= 3 &&
     rescue.answers.every(answer => ['correct', 'wrong', 'skip'].includes(answer));
   return {
     totalSwipes: num(p.totalSwipes),
     correctAnswers: num(p.correctAnswers),
     wrongAnswers: num(p.wrongAnswers),
-    mistakesArray: Array.isArray(p.mistakesArray) ? [...new Set(p.mistakesArray.filter(x => typeof x === 'string'))] : [],
+    mistakesArray: Array.isArray(p.mistakesArray) ? [...new Set(p.mistakesArray.filter(id => typeof id === 'string' && !isRetiredPair(id)))] : [],
     dailyCount: num(p.dailyCount),
     dailyDate: str(p.dailyDate) ?? lastActive,
     isUnlimited: p.isUnlimited === true,

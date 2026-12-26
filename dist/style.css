@@ -874,6 +874,12 @@ body, html {
   text-align: left;
 }
 
+.selected-answer {
+  margin: 0 0 8px;
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+
 .correct-answer-box {
   width: 100%;
   padding: 10px 14px;
