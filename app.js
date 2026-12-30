@@ -117,8 +117,7 @@ const dom = {
 };
 
 // --- 3. БРОНЕБОЙНАЯ ЗАЩИТА ПАМЯТИ ---
-const SWIPE_THRESHOLD = 95;
-const TAP_THRESHOLD = 8;
+const GESTURE_SLOP = 7;
 const BATCH_SIZE = 5;
 
 // Гарантируем, что статистика всегда имеет правильную структуру
@@ -150,10 +149,6 @@ let state = {
   isExplanationMode: false,
   isAnimating: false,
   isDragging: false,
-  startX: 0,
-  startY: 0,
-  currentX: 0,
-  crossedThreshold: false
 };
 
 let sessionVersion = 0;
@@ -171,6 +166,7 @@ function showLoading(message = '', subjectKey = null) {
   }
 }
 let activePointerId = null;
+let cardGesture = null;
 let comboToastTimer = null;
 let subscriptionStatus = null;
 let trialUntil = 0;
@@ -667,7 +663,7 @@ function beginTraining(subjectKey, selectedKeys) {
   state.sessionMode = 'subject';
   state.isAnimating = false;
   state.isExplanationMode = false;
-  state.isDragging = false;
+  cancelDrag();
 
   state.correctCount = 0;
   state.wrongCount = 0;
@@ -694,8 +690,7 @@ function goBackToMenu() {
   sessionVersion++;
   subjectRequest++;
   showLoading();
-  state.isDragging = false;
-  activePointerId = null;
+  cancelDrag();
   dom.topicScreen?.classList.add('hidden');
   stopExamTimer();
   dom.finishScreen?.classList.add('hidden');
@@ -921,66 +916,78 @@ function onPointerDown(e) {
   if (!dom.limitScreen.classList.contains('hidden') || !dom.finishScreen.classList.contains('hidden')) return;
   if (state.cards.length === 0 || state.isAnimating || state.isExplanationMode) return;
 
-  if (dom.cardPrompt.contains(e.target) && dom.cardPrompt.scrollHeight > dom.cardPrompt.clientHeight) return;
   activePointerId = e.pointerId;
   state.isDragging = true;
-  state.startX = e.clientX;
-  state.startY = e.clientY;
-  state.currentX = 0;
-  state.crossedThreshold = false;
+  const prompt = dom.cardPrompt;
+  cardGesture = {
+    x: e.clientX,
+    y: e.clientY,
+    axis: '',
+    threshold: Math.min(80, Math.max(50, dom.card.offsetWidth * 0.19)),
+    reached: false,
+    scrollStart: prompt.scrollTop,
+    canScroll: prompt.contains(e.target) && prompt.scrollHeight > prompt.clientHeight
+  };
 
   dom.card.style.transition = 'none';
+  dom.card.setPointerCapture?.(e.pointerId);
+}
+
+function gestureDelta(e, gesture) {
+  const x = e.clientX - gesture.x;
+  const y = e.clientY - gesture.y;
+  if (!gesture.axis && Math.hypot(x, y) >= GESTURE_SLOP) {
+    gesture.axis = Math.abs(x) >= Math.abs(y) ? 'x' : 'y';
+  }
+  return { x, y };
 }
 
 function onPointerMove(e) {
-  if (e.pointerId !== activePointerId) return;
-  if (!state.isDragging || state.isExplanationMode || state.isAnimating) return;
-  const deltaX = e.clientX - state.startX;
-  const deltaY = (e.clientY - state.startY) * 0.25;
-  state.currentX = deltaX;
+  if (e.pointerId !== activePointerId || !state.isDragging || !cardGesture) return;
+  const gesture = cardGesture;
+  const { x, y } = gestureDelta(e, gesture);
+  if (gesture.axis === 'y' && gesture.canScroll) {
+    dom.cardPrompt.scrollTop = gesture.scrollStart - y;
+  }
+  if (gesture.axis !== 'x') return;
 
-  const rotate = deltaX * 0.06;
-  dom.card.style.transform = `translate3d(${deltaX}px, ${deltaY}px, 0) rotate(${rotate}deg)`;
-
-  const progress = Math.min(Math.abs(deltaX) / SWIPE_THRESHOLD, 1.3);
-  if (deltaX < -15) {
+  const rotate = Math.max(-12, Math.min(12, x * 0.035));
+  dom.card.style.transform = `translate3d(${x}px, ${y * 0.16}px, 0) rotate(${rotate}deg)`;
+  const reached = Math.abs(x) >= gesture.threshold;
+  const progress = Math.min(Math.abs(x) / gesture.threshold, 1.3);
+  if (x < -12) {
     dom.badgeLeft.classList.add('visible');
     dom.badgeLeft.style.transform = `translateY(-50%) scale(${0.88 + progress * 0.22})`;
-    dom.badgeLeft.classList.toggle('active', Math.abs(deltaX) >= SWIPE_THRESHOLD);
+    dom.badgeLeft.classList.toggle('active', reached);
     dom.badgeRight.classList.remove('visible', 'active');
-  } else if (deltaX > 15) {
+  } else if (x > 12) {
     dom.badgeRight.classList.add('visible');
     dom.badgeRight.style.transform = `translateY(-50%) scale(${0.88 + progress * 0.22})`;
-    dom.badgeRight.classList.toggle('active', Math.abs(deltaX) >= SWIPE_THRESHOLD);
+    dom.badgeRight.classList.toggle('active', reached);
     dom.badgeLeft.classList.remove('visible', 'active');
   } else {
     resetBadges();
   }
 
-  if (Math.abs(deltaX) >= SWIPE_THRESHOLD && !state.crossedThreshold) {
-    state.crossedThreshold = true;
-    haptic.selection();
-  } else if (Math.abs(deltaX) < SWIPE_THRESHOLD && state.crossedThreshold) {
-    state.crossedThreshold = false;
-  }
+  if (reached && !gesture.reached) haptic.selection();
+  gesture.reached = reached;
 }
 
 function onPointerUp(e) {
-  if (!state.isDragging || e.pointerId !== activePointerId) return;
+  if (!state.isDragging || e.pointerId !== activePointerId || !cardGesture) return;
+  const gesture = cardGesture;
+  const { x } = gestureDelta(e, gesture);
   activePointerId = null;
+  cardGesture = null;
   state.isDragging = false;
-  const absX = Math.abs(state.currentX);
-  const absY = Math.abs(e.clientY - state.startY);
   resetBadges();
 
-  if (absX < TAP_THRESHOLD && absY < TAP_THRESHOLD && !state.isExplanationMode) {
+  if (!gesture.axis) {
     handleDontKnow();
     return;
   }
-  if (state.currentX <= -SWIPE_THRESHOLD) {
-    processChoice('left');
-  } else if (state.currentX >= SWIPE_THRESHOLD) {
-    processChoice('right');
+  if (gesture.axis === 'x' && Math.abs(x) >= gesture.threshold) {
+    processChoice(x < 0 ? 'left' : 'right');
   } else {
     dom.card.style.transition = 'transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1)';
     dom.card.style.transform = 'translate3d(0, 0, 0) rotate(0deg)';
@@ -989,8 +996,11 @@ function onPointerUp(e) {
 
 function cancelDrag(e) {
   if (!state.isDragging || (e && e.pointerId !== activePointerId)) return;
+  const pointer = activePointerId;
   activePointerId = null;
+  cardGesture = null;
   state.isDragging = false;
+  if (pointer !== null && dom.card.hasPointerCapture?.(pointer)) dom.card.releasePointerCapture(pointer);
   resetBadges();
   dom.card.style.transition = 'transform 0.3s ease';
   dom.card.style.transform = 'translate3d(0, 0, 0) rotate(0deg)';
@@ -1203,6 +1213,7 @@ function goToNextCard(e) {
 
 // --- 7. ПОДПИСКА НА СОБЫТИЯ ---
 dom.card?.addEventListener('pointerdown', onPointerDown);
+dom.card?.addEventListener('lostpointercapture', cancelDrag);
 window.addEventListener('pointermove', onPointerMove);
 window.addEventListener('pointerup', onPointerUp);
 window.addEventListener('pointercancel', cancelDrag);
@@ -1578,8 +1589,7 @@ function beginMistakeSession(cards, rescue = null) {
   state.combo = 0;
   state.isAnimating = false;
   state.isExplanationMode = false;
-  state.isDragging = false;
-  activePointerId = null;
+  cancelDrag();
   updateComboUI();
   dom.finishScreen.classList.add('hidden');
   dom.btnRestart.classList.add('hidden');
@@ -2328,7 +2338,7 @@ function beginExam(subjectKey) {
   state.hasActiveSubject = true;
   state.isAnimating = false;
   state.isExplanationMode = false;
-  state.isDragging = false;
+  cancelDrag();
   state.correctCount = 0;
   state.wrongCount = 0;
   state.skippedCount = 0;

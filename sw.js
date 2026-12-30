@@ -1,8 +1,8 @@
 // Service worker: офлайн-режим. Сначала сеть (чтобы обновления доходили сразу), при её отсутствии — кэш.
-const CACHE = 'ege-tinder-v31';
+const CACHE = 'ege-tinder-v32';
 const CORE = [
-  './', './index.html', './style.css?v=19', './theme.css?v=18', './legal.html', './legal.js?v=3',
-  './app.js?v=52', './data.js?v=15', './storage.js?v=15', './mascot.js?v=2', './extras.js', './config.js?v=8'
+  './', './index.html', './style.css?v=20', './theme.css?v=19', './legal.html', './legal.js?v=3',
+  './app.js?v=53', './data.js?v=15', './storage.js?v=15', './mascot.js?v=2', './extras.js', './config.js?v=8'
 ];
 
 self.addEventListener('install', (e) => {
