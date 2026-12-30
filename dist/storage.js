@@ -1,5 +1,5 @@
 // Хранилище: localStorage + облако Telegram (CloudStorage)
-import { SUBJECTS, isRetiredPair } from './data.js?v=14';
+import { SUBJECTS, isRetiredPair } from './data.js?v=15';
 
 const tg = window.Telegram?.WebApp;
 const LEGACY_KEY = 'ege_tinder_stats_v1';
@@ -238,7 +238,11 @@ export async function pullCloudStats(local) {
     try {
       rawCore.mistakesArray = readField('mistakes');
       rawCore.topicFilters = readField('filters');
-      for (const { key } of SUBJECTS) cloudCards[key] = readField(`cs_${key}`);
+      for (const { key } of SUBJECTS) {
+        const field = `cs_${key}`;
+        if (key === 'physics' && !values[`${field}_${cloudSlot}`]) continue;
+        cloudCards[key] = readField(field);
+      }
     } catch { return { stats: local, changed: false }; }
   } else {
     for (const s of SUBJECTS) {
