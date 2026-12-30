@@ -9,7 +9,8 @@ export const SUBJECTS = [
   { key: 'history', name: 'История', shortName: 'История' },
   { key: 'biology', name: 'Биология', shortName: 'Биология' },
   { key: 'informatics', name: 'Информатика', shortName: 'Информатика' },
-  { key: 'english', name: 'Английский язык', shortName: 'Английский' }
+  { key: 'english', name: 'Английский язык', shortName: 'Английский' },
+  { key: 'physics', name: 'Физика', shortName: 'Физика' }
 ];
 
 const LOADERS = {
@@ -20,7 +21,8 @@ const LOADERS = {
   history: () => import('./db/data_history.js?v=6'),
   biology: () => import('./db/data_biology.js?v=6'),
   informatics: () => import('./db/data_informatics.js?v=7'),
-  english: () => import('./db/data_english.js?v=6')
+  english: () => import('./db/data_english.js?v=6'),
+  physics: () => import('./db/data_physics.js?v=1')
 };
 
 export function getSubjectMeta(subjectKey) {
@@ -114,13 +116,14 @@ export function parseQuestionsCsv(text, subjectKey) {
     } else fail();
     subjects[subject].push(card);
   }
-  if ((subjectKey ? [subjects[subjectKey]] : Object.values(subjects)).some(cards => !cards?.length)) throw new Error('В таблице отсутствуют предметы');
+  const requiredSubjects = subjectKey ? [subjectKey] : Object.keys(subjects).filter(key => key !== 'physics');
+  if (requiredSubjects.some(key => !subjects[key]?.length)) throw new Error('В таблице отсутствуют предметы');
   return subjects;
 }
 
 const SUBJECT_GIDS = {
   russian: '1122265711', social: '1359979237', math_profile: '107691916', math_basic: '1509393588',
-  history: '283523127', biology: '1890755123', informatics: '528726282', english: '634718276'
+  history: '283523127', biology: '1890755123', informatics: '528726282', english: '634718276', physics: '890384553'
 };
 const subjectCache = new Map();
 const REFRESH_INTERVAL = 60_000;
